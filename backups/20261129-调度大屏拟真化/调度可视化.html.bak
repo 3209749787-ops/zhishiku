@@ -1,0 +1,1680 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>新型电力系统 · 智能调度可视化大屏</title>
+<!--
+  单文件演示：内联 CSS/JS，不引外部 CDN、不引外部字体，file:// 双击即可运行。
+  边界：本文件为「综合调度适配层」可视化；真正的优化求解走外部综合调度算法（尚未接入），
+        最终决策为可替换占位算法（DenseDecision），非最终方案。
+  口径：真实样本 76 取自 之前\ 目录 Excel；拓扑、肉鸽生成、攻击注入均为 synthetic 演示数据。
+  硬约束：execution_allowed 恒为 false。
+  交互：拖空白平移 / 拖节点改位置 / 滚轮缩放 / 悬停看节点状态 / 双击复位。
+  自检：地址后加 ?selftest=1 会跑内置断言，结果写入 #selftestOut。
+-->
+<style>
+  :root{
+    --bg:#f3f5f7; --card:#ffffff; --line:#e2e6ea; --line2:#c9d1d9;
+    --text:#1f2937; --muted:#606b78; --hint:#9aa4af;
+    --blue:#185fa5; --blue-bg:#e6f1fb;
+    --green:#16a34a; --green-bg:#e3f5ea;
+    --yellow:#d9a406; --yellow-bg:#fbf2da;
+    --orange:#e07b1a; --orange-bg:#fdeedd;
+    --red:#dc2626; --red-bg:#fcebeb;
+    --gray:#9aa4af; --gray-bg:#eef0f2;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;
+    display:flex;flex-direction:column;height:100vh;overflow:hidden;
+  }
+  button{font-family:inherit}
+  /* 顶栏：不再假设固定高度，交给 flex 撑开 */
+  .topbar{flex:0 0 auto;background:var(--card);border-bottom:1px solid var(--line);padding:8px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+  .topbar h1{font-size:14.5px;font-weight:600}
+  .topbar .sub{font-size:11px;color:var(--muted)}
+  .badge{display:inline-block;font-size:11px;padding:2px 9px;border-radius:10px;font-weight:500}
+  .badge.demo{background:var(--yellow-bg);color:var(--yellow)}
+  .badge.live{background:var(--green-bg);color:var(--green)}
+  .ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .ctrl label{font-size:12px;color:var(--muted);white-space:nowrap}
+  .seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+  .seg button{border:none;background:var(--card);padding:5px 12px;font-size:12px;cursor:pointer;color:var(--muted)}
+  .seg button.active{background:var(--blue);color:#fff;font-weight:500}
+  input[type=number],input[type=text],select{padding:6px 9px;border:1px solid var(--line2);border-radius:8px;font-size:12.5px;outline:none;background:#fff;color:var(--text)}
+  input:focus,select:focus{border-color:var(--blue)}
+  input.num{width:74px}
+  button.btn{background:var(--blue);color:#fff;border:none;padding:7px 15px;border-radius:8px;font-size:12.5px;cursor:pointer;font-weight:500;white-space:nowrap}
+  button.btn:hover{opacity:.92}
+  button.btn.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+  button.btn.danger{background:var(--red)}
+  /* 主区：flex 吃掉剩余高度，彻底不再用 calc(100vh - 64px) */
+  main{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .panel-head{padding:8px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .panel-head h3{font-size:13px;font-weight:600}
+  .panel-head .hint{font-size:11px;color:var(--hint)}
+  .panel-body{flex:1;min-height:0;overflow:auto;padding:10px 13px}
+
+  /* 左半屏 */
+  .left{overflow-y:auto;overflow-x:hidden}
+  .topo-wrap{position:relative;flex:1 1 auto;min-height:330px;background:
+    radial-gradient(circle at 50% 45%, #ffffff 0%, #fafbfc 70%, #f4f6f8 100%);
+    border-bottom:1px solid var(--line);user-select:none;touch-action:none}
+  .topo-wrap svg{width:100%;height:100%;display:block;cursor:grab}
+  .topo-wrap svg.grabbing{cursor:grabbing}
+  .topo-hint{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--hint);background:rgba(255,255,255,.86);padding:2px 8px;border-radius:6px;pointer-events:none}
+  .zoom-ctl{position:absolute;right:10px;top:10px;display:flex;gap:4px;z-index:6}
+  .zoom-ctl button{width:28px;height:26px;border:1px solid var(--line2);background:#fff;border-radius:6px;cursor:pointer;font-size:13px;line-height:1;color:var(--muted)}
+  .zoom-ctl button:hover{border-color:var(--blue);color:var(--blue)}
+  .node-tip{position:absolute;left:0;top:0;pointer-events:none;z-index:9;max-width:250px;
+    background:rgba(17,24,39,.95);color:#fff;font-size:11.5px;line-height:1.55;
+    padding:8px 10px;border-radius:8px;box-shadow:0 10px 24px rgba(0,0,0,.2);
+    opacity:0;transition:opacity .12s;white-space:normal}
+  .node-tip.show{opacity:1}
+  .node-tip .tp-id{font-size:12.5px;font-weight:600;margin-bottom:2px}
+  .node-tip .tp-row{display:flex;justify-content:space-between;gap:12px}
+  .node-tip .tp-row span:first-child{color:#9aa4af}
+  .node-tip .tp-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+
+  .topo-meta{display:flex;gap:14px;flex-wrap:wrap;padding:7px 13px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .topo-meta b{color:var(--text)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;padding:7px 13px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+  .legend .li{display:flex;align-items:center;gap:5px}
+  .sw{width:11px;height:11px;border-radius:50%;display:inline-block}
+
+  .rules{margin:0 13px 10px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+  .rules summary{padding:8px 12px;cursor:pointer;font-size:12px;color:var(--muted)}
+  .rules table{font-size:11.5px;width:100%;border-collapse:collapse}
+  .rules th,.rules td{padding:4px 8px;border-top:1px solid var(--line);text-align:left}
+  .rules th{color:var(--muted);font-weight:500}
+
+  /* 攻击区：贴底吸住，窗口再矮也点得到 */
+  .attack-box{position:sticky;bottom:0;z-index:4;background:#fff;border-top:1px solid var(--line);
+    padding:10px 13px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;
+    box-shadow:0 -6px 14px rgba(15,23,42,.05)}
+  .attack-box .field{display:flex;flex-direction:column;gap:3px;min-width:118px}
+  .attack-box .field label{font-size:11px;color:var(--muted)}
+  .attack-box select{min-width:118px}
+
+  /* 右半屏 */
+  .right{display:grid;grid-template-rows:minmax(0,1fr) 168px 118px;gap:10px;min-height:0;overflow:hidden}
+  .right-top{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+  .timeline-list{display:flex;flex-direction:column;gap:6px}
+  .tick-item{border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:#fafbfc}
+  .tick-item.current{border-color:var(--blue);background:var(--blue-bg)}
+  .tick-item .t-head{display:flex;justify-content:space-between;cursor:pointer;font-size:12px;gap:8px}
+  .tick-item .t-body{margin-top:6px;font-size:11.5px;color:var(--muted);display:none}
+  .tick-item.open .t-body{display:block}
+  .tick-item ul{margin-left:16px}
+  .pipe{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .pipe .step{flex:1;min-width:70px;border:1px solid var(--line);border-radius:9px;padding:6px 8px;text-align:center;background:#fafbfc}
+  .pipe .step .s-name{font-size:11.5px;font-weight:600}
+  .pipe .step .s-num{font-size:13px;color:var(--blue);font-weight:600}
+  .cand{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden;background:#fff}
+  .cand .c-head{display:flex;align-items:center;gap:8px;padding:8px 11px;cursor:pointer}
+  .cand .rank{width:20px;height:20px;border-radius:50%;background:var(--blue-bg);color:var(--blue);font-weight:600;display:flex;align-items:center;justify-content:center;font-size:11px}
+  .cand.win .rank{background:var(--green);color:#fff}
+  .cand .c-title{flex:1;font-size:12px;font-weight:500}
+  .cand .c-score{font-size:12.5px;font-weight:600;color:var(--blue)}
+  .cand .c-body{display:none;border-top:1px solid var(--line);padding:9px 11px;font-size:11.5px}
+  .cand.open .c-body{display:block}
+  .cand table{width:100%;border-collapse:collapse;font-size:11.5px}
+  .cand th,.cand td{padding:4px 7px;border-bottom:1px solid var(--line);text-align:left}
+  .cand th{color:var(--muted);font-weight:500;width:34%}
+  .reject{font-size:11.5px;color:var(--red);margin:4px 0}
+  .weights-row{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 8px;font-size:11.5px;color:var(--muted)}
+  .weights-row label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .weights-row input[type=range]{width:64px}
+  .matched{border:1px dashed var(--line2);border-radius:9px;padding:8px 11px;margin-top:8px;font-size:11.5px;color:var(--muted)}
+  .wave-body{flex:1;min-height:0;position:relative;padding:6px 10px}
+  .wave-body canvas{width:100%;height:100%;display:block}
+  .decision{padding:10px 13px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+  .decision .d-final{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .decision .d-winner{font-size:14px;font-weight:600;color:var(--green)}
+  .placeholder-tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:10px;background:var(--orange-bg);color:var(--orange)}
+  .decision .kv{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+  .muted{color:var(--muted)}
+  .hint{color:var(--hint);font-size:11px}
+  .mono{font-family:"SF Mono",Consolas,monospace;font-size:11.5px}
+  .note{font-size:11px;color:var(--hint);margin-top:4px}
+  .flag-lock{color:var(--gray);font-size:11px}
+  .seed-toast{font-size:11px;color:var(--green);opacity:0;transition:opacity .2s;white-space:nowrap}
+  .seed-toast.show{opacity:1}
+
+  /* 拓扑动画：边流动 + 节点脉冲 */
+  .edge{transition:stroke .25s linear,stroke-width .25s linear}
+  .edge.flow-mesh{stroke-dasharray:7 4;animation:dashM 1.2s linear infinite}
+  .edge.flow-term{stroke-dasharray:4 3;animation:dashT .9s linear infinite}
+  .edge.hot{animation-duration:.35s;stroke-width:2.8}
+  @keyframes dashM{to{stroke-dashoffset:-11}}
+  @keyframes dashT{to{stroke-dashoffset:-7}}
+  .halo{fill:none;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center}
+  .halo.on{animation:halo 1.2s ease-out infinite}
+  @keyframes halo{0%{opacity:.65;transform:scale(1)}100%{opacity:0;transform:scale(2.2)}}
+  .node circle.core{transform-box:fill-box;transform-origin:center;transition:fill .25s,stroke .25s}
+  .node circle.core.beat{animation:beat .38s ease-out}
+  @keyframes beat{0%{transform:scale(1)}45%{transform:scale(1.3)}100%{transform:scale(1)}}
+  .node text{pointer-events:none}
+
+  @media (max-height:860px){
+    .topo-wrap{min-height:250px}
+    .right{grid-template-rows:minmax(0,1fr) 140px 104px}
+  }
+  @media (max-width:1180px){
+    main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+    .right{grid-template-rows:minmax(0,1fr) 130px 96px}
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div>
+    <h1>新型电力系统 · 智能调度可视化大屏</h1>
+    <div class="sub">安全中心（云）— 智能路由器（边）— 终端（端）；适配层只给方案与分项，不直接执行策略</div>
+  </div>
+  <span id="dataBadge" class="badge demo">演示数据</span>
+  <span class="flag-lock">execution_allowed = false</span>
+
+  <div class="ctrl">
+    <label>规模</label>
+    <div class="seg" id="scaleSeg">
+      <button data-n="50" class="active">50</button>
+      <button data-n="75">75</button>
+      <button data-n="125">125</button>
+    </div>
+    <input type="number" class="num" id="customN" min="3" max="300" placeholder="自定义 3–300">
+    <button class="btn ghost" id="applyCustom">应用</button>
+  </div>
+
+  <div class="ctrl">
+    <label>拓扑</label>
+    <div class="seg" id="typeSeg">
+      <button data-rogue="0" class="active">分层</button>
+      <button data-rogue="1">随机</button>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <label>随机种子</label>
+    <input type="text" id="seedInput" class="num" style="width:112px" value="20261129" title="同一个种子重建出同一张图；换种子才换图">
+    <button class="btn ghost" id="copySeedBtn" title="把当前拓扑种子复制到剪贴板">复制拓扑种子</button>
+    <button class="btn ghost" id="newSeedBtn" title="换一个随机种子并重建拓扑">换一个种子</button>
+    <span class="hint" style="white-space:nowrap">同种子同图</span>
+    <span class="seed-toast" id="seedToast"></span>
+  </div>
+
+  <div class="ctrl">
+    <button class="btn" id="playBtn">暂停</button>
+    <button class="btn ghost" id="stepBtn">单步</button>
+    <label title="5 = 每秒刷新一次">速度 <input type="range" id="speedRange" min="1" max="10" value="5" style="width:80px;vertical-align:middle"></label>
+  </div>
+</header>
+
+<main>
+  <!-- 左半屏：电网运行结构拓扑 -->
+  <section class="panel left">
+    <div class="panel-head">
+      <h3>电网运行结构（拓扑）</h3>
+      <span class="hint" id="tickBadge">tick 0 · 刷新 #0</span>
+      <span class="hint" id="topoSubHint" style="flex:1 1 100%">骨干环 + 边缘 Mesh（度域 2–4，冗余链路≥2）+ 末端树；非规则格子</span>
+    </div>
+    <div class="topo-wrap" id="topoSvg">
+      <div class="node-tip" id="nodeTip"></div>
+    </div>
+    <div class="topo-meta" id="topoMeta"></div>
+    <div class="legend" id="legend"></div>
+
+    <details class="rules">
+      <summary>攻击传播规则（待张老师确认 · 演示口径）</summary>
+      <table>
+        <thead><tr><th>攻击类型</th><th>每跳范围</th><th>扩散节奏</th><th>状态演变</th><th>回退条件</th></tr></thead>
+        <tbody>
+          <tr><td>篡改类</td><td>直连邻居 1 跳</td><td>每 tick 一跳</td><td>源红 → 邻居黄，2 tick 后转橙</td><td>隔离后 3 tick 恢复正常</td></tr>
+          <tr><td>DoS</td><td>直连链路及其邻居</td><td>每 tick 一跳</td><td>链路橙 → 源红，末端终端 3 tick 后离线（灰）</td><td>限流迁移后 4 tick 缓解</td></tr>
+          <tr><td>LDoS</td><td>环 / Mesh 邻居</td><td>每 2 tick 一跳（慢速）</td><td>缓慢转橙，瓶颈链路转红</td><td>阈值调优后 5 tick 缓解</td></tr>
+          <tr><td>拥塞</td><td>Mesh 同环邻居</td><td>每 tick 按概率半跳</td><td>以橙为主，不直接打离线</td><td>负载均衡后 2 tick 回落</td></tr>
+        </tbody>
+      </table>
+    </details>
+
+    <div class="attack-box">
+      <div class="field">
+        <label>攻击节点（下拉或图上点选）</label>
+        <select id="attackNode"></select>
+      </div>
+      <div class="field">
+        <label>攻击类型</label>
+        <select id="attackType">
+          <option value="tamper">篡改类</option>
+          <option value="dos">DoS</option>
+          <option value="ldos">LDoS</option>
+          <option value="congestion">拥塞</option>
+        </select>
+      </div>
+      <button class="btn danger" id="attackBtn">发起网络攻击</button>
+      <button class="btn ghost" id="clearAttack">清除攻击</button>
+    </div>
+  </section>
+
+  <!-- 右半屏 -->
+  <section class="right">
+    <div class="right-top">
+      <section class="panel">
+        <div class="panel-head">
+          <h3>时序时间轴</h3>
+          <span class="hint" id="tickLabel">tick 0</span>
+        </div>
+        <div class="panel-body">
+          <div class="timeline-list" id="timeline"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h3>智能调度算法可视化</h3>
+          <span class="hint">候选枚举 → 约束过滤 → 打分排序 → Top-N</span>
+        </div>
+        <div class="panel-body">
+          <div class="pipe" id="pipe"></div>
+
+          <div class="weights-row">
+            <label>Jaccard <input type="range" id="wJ" min="0" max="1" step="0.05" value="0.333"></label>
+            <label>余弦 <input type="range" id="wC" min="0" max="1" step="0.05" value="0.333"></label>
+            <label>欧式 <input type="range" id="wE" min="0" max="1" step="0.05" value="0.333"></label>
+            <label>差分项 <input type="range" id="wD" min="0" max="1" step="0.05" value="0.2"></label>
+          </div>
+
+          <div class="weights-row">
+            <label><input type="checkbox" id="plainToggle"> 包含明文基线 enc_plain（synthetic）：10 加密 × 2 路径 = 20 组合；默认 9 × 2 = 18 组合</label>
+          </div>
+
+          <div class="kv" style="margin-bottom:8px;font-size:11.5px;color:var(--muted)">
+            <span><b>样本 76</b> 类型2 · 时延上限 1.154s · 误差上限 0.067 · 安全等级 1 · 灵敏度 0.75</span><br>
+            <span><b>历史基线</b> enc-6/检测2/恢复3/DoS2/路由3 · 传输 0.02900706s · 联合误差 0.045872</span>
+          </div>
+          <div class="note">数据来源：<span class="mono">之前\</span> 目录 Excel；拓扑、肉鸽、攻击注入为 synthetic 演示数据。历史目标函数值以 <span class="mono">reference_objective_value</span>=1.0519 标注，仅对比、不混算。</div>
+
+          <div id="rejectList"></div>
+          <div id="candList"></div>
+
+          <div class="matched" id="matchedStrategy"></div>
+          <div class="note">评分语义：<span class="mono">objective_value</span> = 知识库适配层加权评分（非目标函数值）；历史目标函数值以 <span class="mono">reference_objective_value</span> 标注，仅对比、不混算。</div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>网络波动曲线（状态值 / tick）</h3>
+        <span class="hint">红色竖线 = 攻击注入点</span>
+      </div>
+      <div class="wave-body"><canvas id="waveCanvas"></canvas></div>
+    </section>
+
+    <section class="panel decision">
+      <div class="panel-head" style="border-bottom:1px solid var(--line);padding:0 0 6px">
+        <h3>最终决策策略</h3>
+        <span class="placeholder-tag">占位算法，非最终方案</span>
+      </div>
+      <div class="d-final" id="decisionBox"></div>
+      <div class="kv" id="decisionKv"></div>
+      <div class="note">DenseDecision 为 1:1 占位实现：四个候选总分归一后等权合成取最高；TODO：替换为外部综合调度算法（ExternalDispatcher 接口待接入）。历史固化方案仅作对比基线，不可当可执行候选。</div>
+    </section>
+  </section>
+</main>
+
+<script>
+/* =========================================================================
+ * 纯逻辑层（无 DOM 依赖，便于离线复算与自测）
+ * ========================================================================= */
+(function (global) {
+  'use strict';
+
+  function mulberry32(seed) {
+    let a = (seed >>> 0) || 1;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function toSeed(v) {
+    if (typeof v === 'number') return v >>> 0;
+    const s = String(v == null ? '' : v);
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
+  const MIN_NODES = 3, MAX_NODES = 300, EDGE_RATIO = 0.26;
+
+  function layerCounts(n) {
+    n = Math.max(MIN_NODES, Math.min(MAX_NODES, Math.round(n)));
+    const cloud = 1, rest = n - cloud;
+    let edge = Math.round(rest * EDGE_RATIO);
+    edge = Math.max(1, Math.min(edge, rest - 1));
+    const terminal = rest - edge;
+    return { n, cloud, edge, terminal };
+  }
+
+  function bfsConnected(nodes, edges) {
+    if (!nodes.length) return false;
+    const adj = {};
+    nodes.forEach(x => { adj[x.id] = []; });
+    edges.forEach(e => { adj[e.u].push(e.v); adj[e.v].push(e.u); });
+    const seen = new Set([nodes[0].id]); const q = [nodes[0].id];
+    while (q.length) {
+      const cur = q.shift();
+      adj[cur].forEach(nx => { if (!seen.has(nx)) { seen.add(nx); q.push(nx); } });
+    }
+    return seen.size === nodes.length;
+  }
+
+  function buildLayered(n, seed) {
+    const lc = layerCounts(n);
+    const rng = mulberry32(toSeed(seed));
+    const nodes = []; const edges = []; const emap = new Set();
+    const addEdge = (u, v, type) => {
+      if (u === v) return;
+      const k = [u, v].sort().join('|');
+      if (emap.has(k)) return;
+      emap.add(k); edges.push({ u, v, type });
+    };
+    nodes.push({ id: 'C0', layer: 'cloud', type: 'cloud', index: 0 });
+    const edgeIds = [];
+    for (let i = 0; i < lc.edge; i++) { const id = 'E' + i; edgeIds.push(id); nodes.push({ id, layer: 'edge', type: 'edge', index: i }); }
+    const termIds = [];
+    for (let j = 0; j < lc.terminal; j++) { const id = 'T' + j; termIds.push(id); nodes.push({ id, layer: 'terminal', type: 'terminal', index: j }); }
+
+    addEdge('C0', edgeIds[0], 'wire');
+    if (edgeIds.length >= 2) addEdge('C0', edgeIds[1], 'wire');
+    for (let i = 0; i < edgeIds.length; i++) addEdge(edgeIds[i], edgeIds[(i + 1) % edgeIds.length], 'mesh');
+    if (edgeIds.length >= 4) {
+      const cand = [];
+      for (let i = 0; i < edgeIds.length; i++) cand.push([edgeIds[i], edgeIds[(i + 2) % edgeIds.length]]);
+      for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+      const chordTarget = Math.floor(edgeIds.length / 2);
+      for (let i = 0; i < Math.min(chordTarget, cand.length); i++) addEdge(cand[i][0], cand[i][1], 'mesh');
+    }
+    termIds.forEach((t, j) => addEdge(edgeIds[j % edgeIds.length], t, 'terminal'));
+
+    return { nodes, edges, layerCounts: lc, connected: bfsConnected(nodes, edges), seed: toSeed(seed), rogue: false };
+  }
+
+  function buildRogue(seed, n) {
+    const N = Math.max(2, Math.min(MAX_NODES, Math.round(n)));
+    const rng = mulberry32(toSeed(seed));
+    const nodes = []; const edges = []; const emap = new Set();
+    const ids = Array.from({ length: N }, (_, i) => 'R' + i);
+    nodes.push({ id: ids[0], layer: 'cloud', type: 'cloud', index: 0 });
+    for (let i = 1; i < N; i++) { const t = rng() < 0.5 ? 'edge' : 'terminal'; nodes.push({ id: ids[i], layer: t, type: t, index: i }); }
+    const addEdge = (u, v) => {
+      if (u === v) return; const k = [u, v].sort().join('|');
+      if (emap.has(k)) return; emap.add(k); edges.push({ u, v, type: 'mesh' });
+    };
+    for (let i = 0; i < N - 1; i++) addEdge(ids[i], ids[i + 1]);
+    const extra = Math.floor(rng() * (N - 1));
+    for (let k = 0; k < extra; k++) {
+      const a = ids[Math.floor(rng() * N)], b = ids[Math.floor(rng() * N)];
+      addEdge(a, b);
+    }
+    const edge = nodes.filter(x => x.type === 'edge').length;
+    const terminal = nodes.filter(x => x.type === 'terminal').length;
+    return { nodes, edges, layerCounts: { n: N, cloud: 1, edge, terminal }, connected: bfsConnected(nodes, edges), seed: toSeed(seed), rogue: true };
+  }
+
+  const REQUIREMENT_76 = {
+    sample_id: 76, data_type: 2,
+    max_delay_s: 1.154, max_error_rate: 0.067,
+    min_security_level: 1, sensitivity: 0.75,
+    anomaly_detection: 2, anomaly_recovery: 3, dos_detection: 2
+  };
+  const BASELINE = { enc: 6, det: 2, rec: 3, dos: 2, route: 3, transmission_delay_s: 0.02900706, error_rate: 0.045872, security_level: 3 };
+
+  const ENC_PROFILES = [
+    { n: 1, name: 'enc-1', exec: 0.169828, sec: 1 },
+    { n: 2, name: 'enc-2', exec: 0.328448, sec: 3 },
+    { n: 3, name: 'enc-3', exec: 0.378262, sec: 2 },
+    { n: 4, name: 'enc-4', exec: 0.273172, sec: 2 },
+    { n: 5, name: 'enc-5', exec: 0.106071, sec: 3 },
+    { n: 6, name: 'enc-6', exec: 0.115772, sec: 1 },
+    { n: 7, name: 'enc-7', exec: 0.135085, sec: 3 },
+    { n: 8, name: 'enc-8', exec: 7.880976, sec: 1 },
+    { n: 9, name: 'enc-9', exec: 0.477982, sec: 2 }
+  ];
+  const PLAIN_PROFILE = { n: 0, name: 'enc_plain', exec: 0.001, sec: 1, plain: true };
+
+  const PATHS = [
+    { key: 'P1', name: 'a->E0->b', rno: 2, trans: 0.02822911 },
+    { key: 'P2', name: 'a->E1->b', rno: 3, trans: 0.02900706 }
+  ];
+  const COMBO_ERROR = 0.045872;
+
+  function enumerateCandidates(includePlain) {
+    const encs = includePlain ? ENC_PROFILES.concat([PLAIN_PROFILE]) : ENC_PROFILES;
+    const out = [];
+    PATHS.forEach(p => {
+      encs.forEach(e => {
+        out.push({
+          route: p.name, route_key: p.key, rno: p.rno,
+          enc: e.n, enc_name: e.name, plain: !!e.plain,
+          exec: e.exec, sec: e.sec, trans: p.trans, error: COMBO_ERROR
+        });
+      });
+    });
+    return out;
+  }
+
+  function filterCandidates(options, req) {
+    return options.map(o => {
+      const reasons = [];
+      if (o.exec > req.max_delay_s) reasons.push('delay_exceeded');
+      if (o.trans > req.max_delay_s) reasons.push('delay_exceeded');
+      if (o.error > req.max_error_rate) reasons.push('error_exceeded');
+      if (o.sec < req.min_security_level) reasons.push('security_insufficient');
+      o.feasible = reasons.length === 0;
+      o.reject_reason = reasons[0] || null;
+      o.reject_reasons = reasons;
+      return o;
+    });
+  }
+
+  const V_SCALE = [9, 3, 3, 3, 3];
+  function vecOf(c) { return [c.enc, REQUIREMENT_76.anomaly_detection, REQUIREMENT_76.anomaly_recovery, REQUIREMENT_76.dos_detection, c.rno]; }
+  function baselineVec() { return [BASELINE.enc, BASELINE.det, BASELINE.rec, BASELINE.dos, BASELINE.route]; }
+  function normVec(v) { return v.map((x, i) => x / V_SCALE[i]); }
+
+  function jaccard(aSet, bSet) {
+    const inter = aSet.filter(x => bSet.includes(x)).length;
+    const union = aSet.length + bSet.length - inter;
+    return union === 0 ? 0 : inter / union;
+  }
+  function cosine(a, b) {
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+    const denom = Math.sqrt(na) * Math.sqrt(nb);
+    return denom === 0 ? 0 : dot / denom;
+  }
+  function euclid(a, b) { return Math.sqrt(a.reduce((s, x, i) => s + (x - b[i]) * (x - b[i]), 0)); }
+
+  const DMAX = Math.sqrt(V_SCALE.reduce((s, x) => s + x * x, 0));
+
+  function scoreCandidate(c, weights) {
+    const v = vecOf(c), h = baselineVec();
+    const vn = normVec(v), hn = normVec(h);
+    const aSet = ['enc:' + c.enc, 'det:' + REQUIREMENT_76.anomaly_detection, 'rec:' + REQUIREMENT_76.anomaly_recovery, 'dos:' + REQUIREMENT_76.dos_detection, 'route:' + c.rno];
+    const bSet = ['enc:' + BASELINE.enc, 'det:' + BASELINE.det, 'rec:' + BASELINE.rec, 'dos:' + BASELINE.dos, 'route:' + BASELINE.route];
+    const J = jaccard(aSet, bSet);
+    const C = cosine(vn, hn);
+    const d = euclid(v, h);
+    const sE = 1 / (1 + d);
+    const delta = d / DMAX;
+    const wSum = weights.wJ + weights.wC + weights.wE;
+    const wJ = wSum > 0 ? weights.wJ / wSum : 1 / 3;
+    const wC = wSum > 0 ? weights.wC / wSum : 1 / 3;
+    const wE = wSum > 0 ? weights.wE / wSum : 1 / 3;
+    const score = wJ * J + wC * C + wE * sE - weights.wD * delta;
+    return {
+      candidate: c, vec: v, baselineVec: h,
+      jaccard: J, cosine: C, euclid: d, euclidSim: sE, delta,
+      weights: { wJ, wC, wE, wD: weights.wD },
+      score, aSet, bSet
+    };
+  }
+
+  function rankCandidates(feasible, weights, topN) {
+    const scored = feasible.map(c => scoreCandidate(c, weights));
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, topN);
+  }
+
+  function DenseDecision() {
+    this.kind = 'placeholder';
+    this.decide = function (scoredList) {
+      if (!scoredList.length) return { winner: null, props: [], solver: 'placeholder', note: '无可行候选' };
+      const total = scoredList.reduce((s, x) => s + Math.max(0, x.score), 0);
+      const props = scoredList.map(x => ({ item: x, prop: total > 0 ? Math.max(0, x.score) / total : 1 / scoredList.length }));
+      let winner = props[0];
+      props.forEach(p => { if (p.prop > winner.prop) winner = p; });
+      return { winner, props, solver: 'placeholder', note: '占位算法：总分归一后等权合成取最高，非最终方案' };
+    };
+  }
+
+  const api = {
+    mulberry32, toSeed, layerCounts, bfsConnected,
+    buildLayered, buildRogue,
+    REQUIREMENT_76, BASELINE, ENC_PROFILES, PLAIN_PROFILE, PATHS, COMBO_ERROR,
+    enumerateCandidates, filterCandidates, scoreCandidate, rankCandidates,
+    DenseDecision, V_SCALE, DMAX
+  };
+  global.KB = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+
+<script>
+/* =========================================================================
+ * 浏览器交互层
+ *  关键设计：拓扑 SVG 只建一次，每秒只改属性（不重建），
+ *            否则悬停/拖动会被每秒的重绘冲掉。
+ * ========================================================================= */
+(function () {
+  'use strict';
+  if (typeof document === 'undefined') return;
+  const KB = window.KB;
+  const NS = 'http://www.w3.org/2000/svg';
+
+  const STATUS = {
+    normal:   { color: '#16a34a', bg: '#e3f5ea', label: '正常' },
+    protected:{ color: '#185fa5', bg: '#e6f1fb', label: '已适配/受保护' },
+    light:    { color: '#d9a406', bg: '#fbf2da', label: '轻度异常' },
+    moderate: { color: '#e07b1a', bg: '#fdeedd', label: '中度拥塞' },
+    critical: { color: '#dc2626', bg: '#fcebeb', label: '严重故障/攻击命中' },
+    offline:  { color: '#9aa4af', bg: '#eef0f2', label: '节点离线' }
+  };
+
+  const S = {
+    nodes: [], edges: [], adj: {}, pos: {}, view: { x: 0, y: 0, k: 1 },
+    tick: 0, refresh: 0, paused: false, speed: 5,
+    seed: '20261129', rogue: false,
+    status: {}, load: {}, nodeRefresh: {},
+    attack: null, history: [], health: [], timer: null, lastTickAt: 0, lastDt: 0,
+    includePlain: false,
+    weights: { wJ: 0.333, wC: 0.333, wE: 0.333, wD: 0.2 },
+    scored: [], decision: null, filtered: null, rejected: null,
+    sourceMode: 'demo',
+    els: { nodes: {}, edges: {} }, edgeIndex: {},
+    dragging: null, panning: null, tip: null,
+    openCands: {}, openTicks: {}
+  };
+
+  const $ = id => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const key = (a, b) => a + '|' + b;
+
+  /* ---------------- 数据来源探测（不阻塞首屏） ---------------- */
+  function probeService() {
+    const base = 'http://127.0.0.1:8710';
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 1500);
+    fetch(base + '/kb/inventory', { signal: ctrl.signal })
+      .then(r => {
+        clearTimeout(t);
+        if (r.ok) {
+          S.sourceMode = 'live';
+          $('dataBadge').textContent = '实时接口';
+          $('dataBadge').className = 'badge live';
+        }
+      })
+      .catch(() => {
+        S.sourceMode = 'demo';
+        $('dataBadge').textContent = '演示数据';
+        $('dataBadge').className = 'badge demo';
+      });
+  }
+
+  /* ---------------- 布局：三层拓扑摆位 ---------------- */
+  function layoutPositions(topo) {
+    const W = 1000, H = 760;
+    const rng = KB.mulberry32(topo.seed);
+    const pos = {};
+    if (topo.rogue) {
+      const n = S.nodes.length;
+      S.nodes.forEach((x, i) => {
+        const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
+        const r = 250 + rng() * 90;
+        pos[x.id] = { x: W / 2 + Math.cos(ang) * r, y: H / 2 + Math.sin(ang) * r * 0.85 };
+      });
+    } else {
+      const cloud = S.nodes.find(x => x.layer === 'cloud');
+      if (cloud) pos[cloud.id] = { x: W / 2, y: 72 };
+      const edges = S.nodes.filter(x => x.layer === 'edge');
+      edges.forEach((x, i) => {
+        const ang = (i / edges.length) * Math.PI * 2 - Math.PI / 2;
+        const jx = (rng() - 0.5) * 36, jy = (rng() - 0.5) * 30;
+        pos[x.id] = { x: W / 2 + Math.cos(ang) * 300 + jx, y: 350 + Math.sin(ang) * 185 + jy };
+      });
+      const terms = S.nodes.filter(x => x.layer === 'terminal');
+      terms.forEach((x, i) => {
+        const ang = (i / terms.length) * Math.PI * 2 - Math.PI / 2;
+        const jx = (rng() - 0.5) * 40, jy = (rng() - 0.5) * 34;
+        pos[x.id] = { x: W / 2 + Math.cos(ang) * 420 + jx, y: 600 + Math.sin(ang) * 125 + jy };
+      });
+    }
+    S.pos = pos;
+  }
+
+  /* ---------------- SVG：建一次 ---------------- */
+  function buildTopoDom() {
+    const wrap = $('topoSvg');
+    // 清掉旧的画布与叠层控件，避免每次重建叠出一套按钮
+    wrap.querySelectorAll('svg, .zoom-ctl, .topo-hint').forEach(n => n.remove());
+
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 1000 760');
+    svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svg.id = 'topoSvgEl';
+
+    const vp = document.createElementNS(NS, 'g'); vp.id = 'vp';
+    const edgeLayer = document.createElementNS(NS, 'g'); edgeLayer.id = 'edgeLayer';
+    const nodeLayer = document.createElementNS(NS, 'g'); nodeLayer.id = 'nodeLayer';
+    vp.appendChild(edgeLayer); vp.appendChild(nodeLayer);
+    svg.appendChild(vp);
+    wrap.appendChild(svg);
+
+    S.els.edges = {}; S.els.nodes = {}; S.edgeIndex = {};
+
+    S.edges.forEach(e => {
+      const line = document.createElementNS(NS, 'line');
+      const flowClass = e.type === 'mesh' ? ' flow-mesh' : (e.type === 'terminal' ? ' flow-term' : '');
+      line.setAttribute('class', 'edge' + flowClass);
+      line.setAttribute('stroke-linecap', 'round');
+      line.dataset.u = e.u; line.dataset.v = e.v;
+      edgeLayer.appendChild(line);
+      S.els.edges[key(e.u, e.v)] = { line, e };
+      S.edgeIndex[key(e.u, e.v)] = key(e.u, e.v);
+      S.edgeIndex[key(e.v, e.u)] = key(e.u, e.v);
+      setEdgeGeom(e);
+    });
+
+    S.nodes.forEach(x => {
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'node');
+      g.dataset.id = x.id;
+      g.style.cursor = 'grab';
+
+      const r = x.layer === 'cloud' ? 18 : (x.layer === 'edge' ? 11 : 7);
+      const halo = document.createElementNS(NS, 'circle');
+      halo.setAttribute('class', 'halo');
+      halo.setAttribute('r', r * 1.15);
+      g.appendChild(halo);
+
+      const core = document.createElementNS(NS, 'circle');
+      core.setAttribute('class', 'core');
+      core.setAttribute('r', r);
+      core.setAttribute('stroke-width', 1.8);
+      g.appendChild(core);
+
+      const label = document.createElementNS(NS, 'text');
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('font-size', '10');
+      label.setAttribute('fill', '#606b78');
+      label.textContent = x.id;
+      g.appendChild(label);
+
+      nodeLayer.appendChild(g);
+      S.els.nodes[x.id] = { g, core, halo, label, r };
+      setNodeGeom(x.id);
+    });
+
+    svg.addEventListener('pointerdown', onPointerDown);
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    svg.addEventListener('pointermove', onHover);
+    svg.addEventListener('pointerleave', () => hideTip());
+    svg.addEventListener('dblclick', () => { S.view = { x: 0, y: 0, k: 1 }; applyView(); });
+
+    // 缩放控件（点一下按钮，不触发画布拖动）
+    const ctl = document.createElement('div');
+    ctl.className = 'zoom-ctl';
+    [['＋', () => zoomBy(1.35)], ['－', () => zoomBy(1 / 1.35)], ['⟲', () => { S.view = { x: 0, y: 0, k: 1 }; applyView(); }]]
+      .forEach(([txt, fn]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = txt;
+        b.addEventListener('pointerdown', ev => ev.stopPropagation());
+        b.addEventListener('click', ev => { ev.stopPropagation(); fn(); });
+        ctl.appendChild(b);
+      });
+    wrap.appendChild(ctl);
+
+    const hint = document.createElement('div');
+    hint.className = 'topo-hint';
+    hint.textContent = '拖空白平移 · 拖节点改位置 · 滚轮缩放 · 双击复位 · 悬停看状态';
+    wrap.appendChild(hint);
+
+    if (!$('nodeTip')) {
+      const tip = document.createElement('div');
+      tip.className = 'node-tip'; tip.id = 'nodeTip';
+      wrap.appendChild(tip);
+    }
+
+    applyView();
+  }
+
+  function setNodeGeom(id) {
+    const el = S.els.nodes[id]; if (!el) return;
+    const p = S.pos[id]; if (!p) return;
+    el.core.setAttribute('cx', p.x); el.core.setAttribute('cy', p.y);
+    el.halo.setAttribute('cx', p.x); el.halo.setAttribute('cy', p.y);
+    el.label.setAttribute('x', p.x); el.label.setAttribute('y', p.y + el.r + 11);
+  }
+
+  function setEdgeGeom(e) {
+    const ref = S.els.edges[key(e.u, e.v)]; if (!ref) return;
+    const a = S.pos[e.u], b = S.pos[e.v];
+    if (!a || !b) return;
+    ref.line.setAttribute('x1', a.x); ref.line.setAttribute('y1', a.y);
+    ref.line.setAttribute('x2', b.x); ref.line.setAttribute('y2', b.y);
+  }
+
+  function updateEdgeBetween(a, b) {
+    const k = S.edgeIndex[key(a, b)]; if (!k) return;
+    const ref = S.els.edges[k]; if (!ref) return;
+    setEdgeGeom(ref.e);
+  }
+
+  function applyView() {
+    const vp = document.getElementById('vp');
+    if (vp) vp.setAttribute('transform', `translate(${S.view.x.toFixed(2)},${S.view.y.toFixed(2)}) scale(${S.view.k.toFixed(3)})`);
+  }
+
+  // 屏幕坐标 -> 画布根坐标（viewBox 空间）
+  function clientToRoot(ev) {
+    const svg = $('topoSvgEl');
+    const pt = svg.createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  // 屏幕坐标 -> vp 本地坐标（受平移缩放影响）
+  function clientToLocal(ev) {
+    const vp = document.getElementById('vp');
+    const pt = document.getElementById('topoSvgEl').createSVGPoint();
+    pt.x = ev.clientX; pt.y = ev.clientY;
+    return pt.matrixTransform(vp.getScreenCTM().inverse());
+  }
+
+  /* ---------------- 上色（每秒只改属性） ---------------- */
+  function linkStatus(e) {
+    if (!S.attack) return 'normal';
+    const hit = S.attack.spread.has(e.u) || S.attack.spread.has(e.v);
+    if (S.attack.spread.has(e.u) && S.attack.spread.has(e.v)) return 'critical';
+    if (hit) return S.attack.type === 'dos' ? 'moderate' : 'light';
+    return 'normal';
+  }
+
+  function paint() {
+    S.edges.forEach(e => {
+      const ref = S.els.edges[key(e.u, e.v)]; if (!ref) return;
+      const st = linkStatus(e); const c = STATUS[st];
+      ref.line.setAttribute('stroke', c.color);
+      ref.line.setAttribute('stroke-width', e.type === 'wire' ? 3 : 1.7);
+      ref.line.setAttribute('opacity', st === 'normal' ? 0.8 : 1);
+      const hot = !!S.attack && (S.attack.spread.has(e.u) || S.attack.spread.has(e.v));
+      ref.line.classList.toggle('hot', hot && st !== 'normal');
+    });
+    S.nodes.forEach(x => {
+      const el = S.els.nodes[x.id]; if (!el) return;
+      const st = S.status[x.id] || 'normal'; const c = STATUS[st];
+      el.core.setAttribute('fill', c.bg);
+      el.core.setAttribute('stroke', c.color);
+      const isA = !!(S.attack && S.attack.node === x.id);
+      el.core.setAttribute('stroke-width', isA ? 3 : 1.8);
+      el.halo.setAttribute('stroke', c.color);
+      el.halo.classList.toggle('on', st === 'critical' || isA);
+    });
+  }
+
+  function beatNode(id) {
+    const el = S.els.nodes[id]; if (!el) return;
+    el.core.classList.remove('beat');
+    el.core.getBoundingClientRect();
+    el.core.classList.add('beat');
+    setTimeout(() => el.core.classList.remove('beat'), 420);
+  }
+
+  /* ---------------- 悬停提示 ---------------- */
+  function nodeInfoHtml(id) {
+    const node = S.nodes.find(x => x.id === id);
+    if (!node) return '';
+    const st = S.status[id] || 'normal';
+    const c = STATUS[st];
+    const deg = (S.adj[id] || []).length;
+    const load = Math.round(S.load[id] || 0);
+    const refs = S.nodeRefresh[id] || 0;
+    const layerName = node.layer === 'cloud' ? '安全中心（云）' : (node.layer === 'edge' ? '智能路由器（边）' : '电力终端（端）');
+    const isA = S.attack && S.attack.node === id;
+    const affected = S.attack && S.attack.spread.has(id) && !isA;
+    return `<div class="tp-id">${id} · ${layerName}</div>
+      <div class="tp-row"><span>工作状态</span><span><span class="tp-dot" style="background:${c.color}"></span>${c.label}</span></div>
+      <div class="tp-row"><span>工作负载</span><span>${load}%</span></div>
+      <div class="tp-row"><span>刷新值</span><span>#${refs} · tick ${S.tick}</span></div>
+      <div class="tp-row"><span>邻居链路</span><span>${deg} 条</span></div>
+      <div class="tp-row"><span>攻击源</span><span>${isA ? '是（当前注入点）' : (affected ? '否（受扩散影响）' : '否')}</span></div>`;
+  }
+
+  function showTip(id, clientX, clientY) {
+    S.tip = { id, cx: clientX, cy: clientY };
+    renderTip();
+  }
+
+  // 单独抽出：鼠标不动也要跟着 tick 刷新，否则悬停卡上的「刷新值」会停在旧值
+  function renderTip() {
+    const tip = $('nodeTip'); if (!tip || !S.tip) return;
+    const { id, cx, cy } = S.tip;
+    tip.innerHTML = nodeInfoHtml(id);
+    const wrap = $('topoSvg');
+    const rect = wrap.getBoundingClientRect();
+    let left = cx - rect.left + 14;
+    let top = cy - rect.top + 14;
+    const tw = tip.offsetWidth || 220, th = tip.offsetHeight || 120;
+    if (left + tw > rect.width - 6) left = cx - rect.left - tw - 14;
+    if (top + th > rect.height - 6) top = cy - rect.top - th - 14;
+    tip.style.left = Math.max(4, left) + 'px';
+    tip.style.top = Math.max(4, top) + 'px';
+    tip.classList.add('show');
+  }
+
+  function hideTip() {
+    S.tip = null;
+    const tip = $('nodeTip'); if (tip) tip.classList.remove('show');
+  }
+
+  /* ---------------- 指针交互：拖动节点 / 平移 / 缩放 ---------------- */
+  function onPointerDown(ev) {
+    if (ev.button !== 0) return;
+    hideTip();
+    const svg = $('topoSvgEl');
+    const g = ev.target.closest ? ev.target.closest('g.node') : null;
+
+    if (g) {
+      const id = g.dataset.id;
+      const p = S.pos[id];
+      const local = clientToLocal(ev);
+      S.dragging = {
+        id, dx: p.x - local.x, dy: p.y - local.y,
+        moved: 0, sx: ev.clientX, sy: ev.clientY, pid: ev.pointerId
+      };
+      try { g.setPointerCapture(ev.pointerId); } catch (err) { /* 合成事件可能不支持 */ }
+      g.style.cursor = 'grabbing';
+    } else {
+      const q = clientToRoot(ev);
+      S.panning = { x0: S.view.x, y0: S.view.y, qx: q.x, qy: q.y };
+      svg.classList.add('grabbing');
+    }
+    ev.preventDefault();
+  }
+
+  function onHover(ev) {
+    if (S.dragging || S.panning) return;
+    const g = ev.target.closest ? ev.target.closest('g.node') : null;
+    if (g) showTip(g.dataset.id, ev.clientX, ev.clientY);
+    else hideTip();
+  }
+
+  function onPointerMove(ev) {
+    if (S.dragging) {
+      const d = S.dragging;
+      const local = clientToLocal(ev);
+      S.pos[d.id] = { x: local.x + d.dx, y: local.y + d.dy };
+      setNodeGeom(d.id);
+      (S.adj[d.id] || []).forEach(nb => updateEdgeBetween(d.id, nb));
+      d.moved = Math.max(d.moved, Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy));
+      showTip(d.id, ev.clientX, ev.clientY);
+      return;
+    }
+    if (S.panning) {
+      const p = S.panning;
+      const q = clientToRoot(ev);
+      S.view.x = p.x0 + (q.x - p.qx);
+      S.view.y = p.y0 + (q.y - p.qy);
+      applyView();
+    }
+  }
+
+  function onPointerUp(ev) {
+    if (S.dragging) {
+      const d = S.dragging;
+      const g = S.els.nodes[d.id] && S.els.nodes[d.id].g;
+      if (g) g.style.cursor = 'grab';
+      S.dragging = null;
+      if (d.moved < 5) {
+        // 视为点击：把该节点设为攻击目标
+        $('attackNode').value = d.id;
+        showTip(d.id, ev.clientX, ev.clientY);
+      }
+    }
+    if (S.panning) {
+      S.panning = null;
+      const svg = $('topoSvgEl'); if (svg) svg.classList.remove('grabbing');
+    }
+  }
+
+  function onWheel(ev) {
+    ev.preventDefault();
+    const q = clientToRoot(ev);
+    const k2 = clamp(S.view.k * Math.exp(-ev.deltaY / 600), 0.35, 3.5);
+    const px = (q.x - S.view.x) / S.view.k, py = (q.y - S.view.y) / S.view.k;
+    S.view.k = k2;
+    S.view.x = q.x - px * k2;
+    S.view.y = q.y - py * k2;
+    applyView();
+  }
+
+  function zoomBy(factor) {
+    const svg = $('topoSvgEl'); if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    const q = { x: 500 * S.view.k + S.view.x, y: 380 * S.view.k + S.view.y };
+    const k2 = clamp(S.view.k * factor, 0.35, 3.5);
+    const px = (q.x - S.view.x) / S.view.k, py = (q.y - S.view.y) / S.view.k;
+    S.view.k = k2;
+    S.view.x = q.x - px * k2;
+    S.view.y = q.y - py * k2;
+    applyView();
+  }
+
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
+
+  /* ---------------- 元信息 / 图例 ---------------- */
+  function topoConnected() { return KB.bfsConnected(S.nodes, S.edges); }
+
+  function renderMeta() {
+    // 分层数按实际节点统计：肉鸽图是随机分层，套公式会给出错的云/边/端比例
+    const cloudN = S.nodes.filter(x => x.layer === 'cloud').length;
+    const edgeN = S.nodes.filter(x => x.layer === 'edge').length;
+    const termN = S.nodes.filter(x => x.layer === 'terminal').length;
+    // 分层图只统计「边-边」Mesh 度；肉鸽图没有分层语义，按全图度数算，避免出现 0 度的假象
+    const deg = {};
+    if (S.rogue) {
+      S.nodes.forEach(x => { deg[x.id] = (S.adj[x.id] || []).length; });
+    } else {
+      S.nodes.forEach(x => { if (x.layer === 'edge') deg[x.id] = 0; });
+      S.edges.forEach(e => {
+        if (deg[e.u] != null && deg[e.v] != null) { deg[e.u]++; deg[e.v]++; }
+      });
+    }
+    const degs = Object.values(deg);
+    const avg = degs.length ? (degs.reduce((s, x) => s + x, 0) / degs.length).toFixed(2) : '-';
+    const degLabel = S.rogue ? '平均度' : 'Mesh 平均度';
+    $('topoMeta').innerHTML =
+      `<span>节点 <b>${S.nodes.length}</b>（云 ${cloudN} / 边 ${edgeN} / 端 ${termN}）</span>` +
+      `<span>链路 <b>${S.edges.length}</b></span>` +
+      `<span>连通 <b>${topoConnected() ? '是' : '否'}</b></span>` +
+      `<span>${degLabel} <b>${avg}</b>（域 ${degs.length ? Math.min(...degs) : '-'}–${degs.length ? Math.max(...degs) : '-'}）</span>` +
+      `<span>种子 <b class="mono">${S.seed}</b></span>`;
+
+    const sub = $('topoSubHint');
+    if (sub) {
+      sub.textContent = S.rogue
+        ? '随机拓扑：链式生成树保证连通 + 随机补弦；同种子同图，换种子才换图'
+        : '骨干环 + 边缘 Mesh（度域 2–4，冗余链路≥2）+ 末端树；非规则格子';
+    }
+  }
+
+  function renderLegend() {
+    $('legend').innerHTML = Object.keys(STATUS).map(k =>
+      `<span class="li"><span class="sw" style="background:${STATUS[k].color}"></span>${STATUS[k].label}</span>`
+    ).join('') + '<span class="hint">颜色语义待张老师确认</span>';
+  }
+
+  /* ---------------- 状态演化 ---------------- */
+  function tickHealth() {
+    const n = S.nodes.length || 1;
+    let bad = 0;
+    S.nodes.forEach(x => {
+      const st = S.status[x.id];
+      if (st === 'critical') bad += 3; else if (st === 'moderate') bad += 2;
+      else if (st === 'light') bad += 1; else if (st === 'offline') bad += 4;
+    });
+    const wave = 6 * Math.sin(S.tick / 3) + 3 * Math.cos(S.tick / 1.7);
+    return Math.max(4, Math.min(100, Math.round(100 - (bad / n) * 22 + wave)));
+  }
+
+  function refreshLoads() {
+    S.nodes.forEach(x => {
+      const r = KB.mulberry32(KB.toSeed(S.seed) + S.tick * 7919 + x.index * 13 + 5)();
+      const base = 42 + 26 * Math.sin((S.tick + x.index) / 5);
+      S.load[x.id] = Math.round(clamp(base + r * 18, 5, 99));
+      S.nodeRefresh[x.id] = (S.nodeRefresh[x.id] || 0) + 1;
+    });
+  }
+
+  function stepTick() {
+    const before = {};
+    S.nodes.forEach(x => { before[x.id] = S.status[x.id]; });
+
+    S.tick++;
+    S.refresh++;
+    refreshLoads();
+
+    const events = [];
+    S.nodes.forEach(x => {
+      const r = KB.mulberry32(KB.toSeed(S.seed) + S.tick * 1000 + x.index)();
+      if (S.status[x.id] === 'normal' && r < 0.045) { S.status[x.id] = 'light'; events.push(`${x.id} 转轻度异常`); }
+      else if (S.status[x.id] === 'light' && r > 0.93) { S.status[x.id] = 'normal'; events.push(`${x.id} 恢复正常`); }
+    });
+
+    if (S.attack) propagateAttack(events);
+    S.nodes.forEach(x => { if (x.layer === 'cloud') S.status[x.id] = 'protected'; });
+
+    const h = tickHealth(); S.health.push(h);
+    S.history.push({ tick: S.tick, events: events.slice(), health: h, attack: S.attack ? S.attack.type : null });
+    if (S.history.length > 600) { S.history.shift(); S.health.shift(); }
+
+    if (S.schedDirty) renderSched();
+    paint();
+    S.nodes.forEach(x => { if (before[x.id] !== S.status[x.id]) beatNode(x.id); });
+    if (S.tip) renderTip();          // 悬停卡跟随刷新值/负载/状态
+    renderTickBadge();
+    renderTimeline();
+    renderWave();
+    renderMatched();
+  }
+
+  function propagateAttack(events) {
+    const a = S.attack;
+    if (!a) return;
+    const hopGap = a.type === 'ldos' ? 2 : 1;
+    if ((S.tick - a.injectedTick) % hopGap !== 0) return;
+    const frontier = [...a.spread].filter(id => S.adj[id]);
+    frontier.forEach(id => {
+      S.adj[id].forEach(nx => {
+        if (!a.spread.has(nx)) {
+          a.spread.add(nx);
+          const node = S.nodes.find(x => x.id === nx);
+          if (a.type === 'dos' && node && node.layer === 'terminal') {
+            S.status[nx] = 'offline'; events.push(`${nx} 被 DoS 打离线`);
+          } else if (a.type === 'tamper') {
+            S.status[nx] = S.status[nx] === 'normal' ? 'light' : 'moderate';
+            events.push(`${nx} 受篡改扩散（${STATUS[S.status[nx]].label}）`);
+          } else {
+            S.status[nx] = 'moderate'; events.push(`${nx} 拥塞/受攻击（中度）`);
+          }
+        }
+      });
+    });
+    S.status[a.node] = 'critical';
+  }
+
+  /* ---------------- 调度计算 ---------------- */
+  function evaluateSchedule() {
+    const req = KB.REQUIREMENT_76;
+    const options = KB.enumerateCandidates(S.includePlain);
+    const filtered = KB.filterCandidates(options, req);
+    const feasible = filtered.filter(o => o.feasible);
+    S.filtered = filtered;
+    S.rejected = filtered.filter(o => !o.feasible);
+    S.scored = KB.rankCandidates(feasible, S.weights, 4);
+    S.decision = new KB.DenseDecision().decide(S.scored);
+    S.schedDirty = false;
+  }
+
+  function renderSched() {
+    renderPipe(); renderReject(); renderCandidates(); renderDecision();
+  }
+
+  /* ---------------- 渲染：流水线 / 候选 / 策略 ---------------- */
+  function renderPipe() {
+    const total = S.filtered ? S.filtered.length : 0;
+    const rej = S.rejected ? S.rejected.length : 0;
+    const fea = total - rej;
+    const encCount = S.includePlain ? 10 : 9;
+    const steps = [
+      { name: '候选枚举', num: total, sub: encCount + ' × 2 路径' },
+      { name: '约束过滤', num: fea, sub: '淘汰 ' + rej },
+      { name: '打分排序', num: S.scored.length, sub: '适配层加权' },
+      { name: 'Top-N', num: Math.min(4, S.scored.length), sub: '第 1–4 候选' }
+    ];
+    $('pipe').innerHTML = steps.map(s =>
+      `<div class="step"><div class="s-name">${s.name}</div><div class="s-num">${s.num}</div><div class="hint">${s.sub}</div></div>`
+    ).join('');
+  }
+
+  function renderReject() {
+    if (!S.rejected || !S.rejected.length) { $('rejectList').innerHTML = ''; return; }
+    $('rejectList').innerHTML = '<div class="reject">淘汰项：' + S.rejected.map(o =>
+      `${o.enc_name}/${o.route_key}（${o.reject_reason}，exec=${o.exec}）`).join('；') + '</div>';
+  }
+
+  function candKey(s) { return s.candidate.enc_name + '/' + s.candidate.route_key; }
+
+  function renderCandidates() {
+    const box = $('candList');
+    box.innerHTML = S.scored.map((s, i) => {
+      const c = s.candidate;
+      const win = S.decision && S.decision.winner && S.decision.winner.item === s;
+      const open = !!S.openCands[candKey(s)];
+      const detail = `
+        <table>
+          <tr><th>动作集合</th><td class="mono">${s.aSet.join('，')}</td></tr>
+          <tr><th>状态向量（当前）</th><td class="mono">${s.vec.join(' / ')}</td></tr>
+          <tr><th>历史基线向量</th><td class="mono">${s.baselineVec.join(' / ')}</td></tr>
+          <tr><th>Jaccard 相似度</th><td class="mono">${s.jaccard.toFixed(4)}（交集/并集，动作集合）</td></tr>
+          <tr><th>余弦相似度</th><td class="mono">${s.cosine.toFixed(4)}（归一化向量点积 / 模长积）</td></tr>
+          <tr><th>欧式距离 / 相似度</th><td class="mono">d=${s.euclid.toFixed(4)}，sE=1/(1+d)=${s.euclidSim.toFixed(4)}</td></tr>
+          <tr><th>差分项 Δ</th><td class="mono">${s.delta.toFixed(4)}（d / Dmax，Dmax=${KB.DMAX.toFixed(4)}）</td></tr>
+          <tr><th>归一化权重</th><td class="mono">wJ=${s.weights.wJ.toFixed(3)}，wC=${s.weights.wC.toFixed(3)}，wE=${s.weights.wE.toFixed(3)}，wD=${s.weights.wD.toFixed(3)}</td></tr>
+          <tr><th>分项出处</th><td>exec=${c.exec}s，trans=${c.trans}s，误差=${c.error}，安全等级=${c.sec}</td></tr>
+        </table>`;
+      return `<div class="cand ${win ? 'win' : ''} ${open ? 'open' : ''}" data-key="${candKey(s)}">
+        <div class="c-head" data-act="toggle-cand">
+          <span class="rank">${i + 1}</span>
+          <span class="c-title">${c.enc_name} · ${c.route}（路由${c.rno}）</span>
+          <span class="c-score">${s.score.toFixed(4)}</span>
+        </div>
+        <div class="c-body">${detail}
+          <div class="hint">三项分项：J=${s.jaccard.toFixed(4)}，余弦=${s.cosine.toFixed(4)}，欧式相似度=${s.euclidSim.toFixed(4)}；差分项 Δ=${s.delta.toFixed(4)}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderMatched() {
+    const map = {
+      tamper: '匹配策略：切换高安全等级加密（enc-2/5/7）+ 完整性校验 + 隔离受篡改链路',
+      dos: '匹配策略：链路限流 + 路由迁移到冗余 Mesh 路径 + DoS 检测阈值上调',
+      ldos: '匹配策略：慢速链路异常检测 + 瓶颈链路扩容 + 长周期流量基线比对',
+      congestion: '匹配策略：负载均衡 + 旁路分流 + 末端树挂接路由器再平衡'
+    };
+    let html = '';
+    if (S.attack) {
+      const affected = S.edges.filter(e => S.attack.spread.has(e.u) || S.attack.spread.has(e.v));
+      const linkTxt = affected.length ? affected.map(e => `${e.u}–${e.v}`).slice(0, 12).join('，') + (affected.length > 12 ? ' 等' + affected.length + ' 条' : '') : '无';
+      html = `<b>当前匹配策略：</b>${map[S.attack.type]}` +
+        `<div class="hint" style="margin-top:4px">受影响链路（${affected.length}）：<span class="mono">${linkTxt}</span></div>`;
+    } else {
+      html = '<b>当前匹配策略：</b>当前无注入事件；默认匹配基线方案 enc-6 / 路由3（样本 76 历史固化方案，仅对比基线，不可当可执行候选）';
+    }
+    $('matchedStrategy').innerHTML = html;
+  }
+
+  /* ---------------- 时间轴 ---------------- */
+  function renderTimeline() {
+    const box = $('timeline');
+    const items = S.history.slice(-30).reverse();
+    box.innerHTML = items.map(h => {
+      const open = !!S.openTicks[h.tick] || h.tick === S.tick;
+      const ev = h.events.length ? h.events.join('；') : '状态例行刷新';
+      return `<div class="tick-item ${h.tick === S.tick ? 'current' : ''} ${open ? 'open' : ''}" data-t="${h.tick}">
+        <div class="t-head" data-act="toggle-tick">
+          <span>tick ${h.tick}${h.attack ? ' · 攻击扩散' : ''}</span>
+          <span class="muted">状态值 ${h.health}</span>
+        </div>
+        <div class="t-body"><ul><li>${ev}</li></ul></div>
+      </div>`;
+    }).join('') || '<div class="hint">等待 tick 推进…</div>';
+    $('tickLabel').textContent = 'tick ' + S.tick;
+  }
+
+  function renderTickBadge() {
+    const badge = $('tickBadge');
+    if (!badge) return;
+    const dt = S.lastDt ? (S.lastDt / 1000).toFixed(2) + 's' : '—';
+    badge.textContent = `tick ${S.tick} · 刷新 #${S.refresh} · 间隔 ${dt}`;
+  }
+
+  /* ---------------- 波动曲线 ---------------- */
+  function renderWave() {
+    const cv = $('waveCanvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(1, cv.clientWidth);
+    const ch = Math.max(1, cv.clientHeight);
+    cv.width = Math.round(cw * dpr);
+    cv.height = Math.round(ch * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+
+    const data = S.health;
+    const pad = 16;
+    // 网格
+    ctx.strokeStyle = '#eef0f2'; ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) {
+      const y = ch - pad - (g / 4) * (ch - pad * 2);
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(cw - pad, y); ctx.stroke();
+    }
+    if (!data.length) {
+      ctx.fillStyle = '#9aa4af'; ctx.font = '12px sans-serif';
+      ctx.fillText('等待数据…', 12, ch / 2);
+      return;
+    }
+    const n = data.length;
+    const x = i => pad + (i / Math.max(1, n - 1)) * (cw - pad * 2);
+    const y = v => ch - pad - (v / 100) * (ch - pad * 2);
+
+    ctx.beginPath();
+    data.forEach((v, i) => { i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)); });
+    ctx.strokeStyle = '#185fa5'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.lineTo(x(n - 1), ch - pad); ctx.lineTo(x(0), ch - pad); ctx.closePath();
+    ctx.fillStyle = 'rgba(24,95,165,0.10)'; ctx.fill();
+
+    if (S.attack) {
+      const ix = x(Math.min(n - 1, Math.max(0, S.attack.injectedTick - (S.tick - n + 1))));
+      ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(ix, pad); ctx.lineTo(ix, ch - pad); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#dc2626'; ctx.font = '11px sans-serif';
+      ctx.fillText('攻击注入 tick ' + S.attack.injectedTick, Math.min(ix + 6, cw - 110), pad + 10);
+    }
+  }
+
+  /* ---------------- 最终决策 ---------------- */
+  function renderDecision() {
+    if (!S.decision || !S.decision.winner) {
+      $('decisionBox').innerHTML = '<span class="muted">无可行候选</span>';
+      $('decisionKv').innerHTML = '';
+      return;
+    }
+    const w = S.decision.winner.item.candidate;
+    $('decisionBox').innerHTML =
+      `<span class="d-winner">→ 选用：${w.enc_name} · ${w.route}（路由${w.rno}）</span>` +
+      `<span class="muted mono">适配层加权评分 ${S.decision.winner.item.score.toFixed(4)}</span>` +
+      `<span class="placeholder-tag">solver = placeholder（DenseDecision）</span>`;
+    $('decisionKv').innerHTML = S.decision.props.map(p =>
+      `<span>${p.item.candidate.enc_name}/${p.item.candidate.route_key}：合成占比 ${(p.prop * 100).toFixed(1)}%</span>`).join('');
+  }
+
+  function renderAll() {
+    paint(); renderMeta(); renderPipe(); renderReject();
+    renderCandidates(); renderMatched(); renderTimeline(); renderWave(); renderDecision();
+    renderTickBadge();
+  }
+
+  /* ---------------- 拓扑重建 ---------------- */
+  function rebuildTopology(n, seed, rogue) {
+    S.rogue = !!rogue;                 // 由参数决定，避免调用方忘了同步状态
+    S.seed = String(seed);
+    if ($('seedInput') && $('seedInput').value !== S.seed) $('seedInput').value = S.seed;
+    const topo = rogue ? KB.buildRogue(seed, n) : KB.buildLayered(n, seed);
+    S.nodes = topo.nodes; S.edges = topo.edges;
+    S.adj = {}; S.status = {}; S.load = {}; S.nodeRefresh = {};
+    S.nodes.forEach(x => {
+      S.adj[x.id] = [];
+      S.status[x.id] = x.layer === 'cloud' ? 'protected' : 'normal';
+      S.load[x.id] = 40 + (x.index % 20);
+      S.nodeRefresh[x.id] = 0;
+    });
+    S.edges.forEach(e => { S.adj[e.u].push(e.v); S.adj[e.v].push(e.u); });
+    S.attack = null; S.history = []; S.health = []; S.tick = 0; S.refresh = 0;
+    S.view = { x: 0, y: 0, k: 1 };
+    layoutPositions(topo);
+    buildTopoDom();
+    refreshAttackNodeOptions();
+    paint(); renderMeta();
+    renderTimeline(); renderWave(); renderTickBadge();
+  }
+
+  /* ---------------- 攻击 ---------------- */
+  function refreshAttackNodeOptions() {
+    const sel = $('attackNode');
+    sel.innerHTML = S.nodes.map(x => `<option value="${x.id}">${x.id}（${x.layer}）</option>`).join('');
+  }
+
+  function launchAttack() {
+    const node = $('attackNode').value;
+    const type = $('attackType').value;
+    if (!node) return;
+    S.attack = { node, type, injectedTick: S.tick, spread: new Set([node]) };
+    S.status[node] = 'critical';
+    stepTick();
+  }
+
+  function clearAttack() {
+    S.attack = null;
+    S.nodes.forEach(x => { S.status[x.id] = x.layer === 'cloud' ? 'protected' : 'normal'; });
+    S.history = []; S.health = [];
+    stepTick();
+  }
+
+  /* ---------------- 播放控制 ---------------- */
+  function loop() {
+    if (S.paused) return;
+    const now = performance.now();
+    if (S.lastTickAt) S.lastDt = now - S.lastTickAt;
+    S.lastTickAt = now;
+    stepTick();
+  }
+
+  function startTimer() {
+    clearInterval(S.timer);
+    // 速度 5 = 每秒 1 次；1 = 5 秒一次；10 = 0.5 秒一次
+    const ms = Math.round(5000 / clamp(S.speed, 1, 10));
+    S.lastTickAt = performance.now();
+    S.timer = setInterval(loop, ms);
+  }
+
+  /* ---------------- 种子与拓扑类型 ---------------- */
+  function setTopoType(rogue) {
+    S.rogue = !!rogue;
+    $('typeSeg').querySelectorAll('button').forEach(b => {
+      b.classList.toggle('active', (b.dataset.rogue === '1') === S.rogue);
+    });
+    rebuildTopology(currentScaleN(), S.seed, S.rogue);
+  }
+
+  function randomSeed() {
+    // 8 位十进制；与默认种子撞车概率足够低
+    return String(Math.floor(10000000 + Math.random() * 89999999));
+  }
+
+  function toast(msg) {
+    const el = $('seedToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  async function copySeed() {
+    const text = ($('seedInput').value || '').trim() || S.seed;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (e) { /* file:// 下可能没有剪贴板权限，走兜底 */ }
+    if (!ok) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    const btn = $('copySeedBtn');
+    const old = btn.textContent;
+    btn.textContent = ok ? '已复制 ✓' : '复制失败';
+    if (ok) toast('拓扑种子已复制：' + text);
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function bind() {
+    $('scaleSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      $('scaleSeg').querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      S.rogue = false;
+      rebuildTopology(+b.dataset.n, S.seed, false);
+    }));
+
+    $('applyCustom').addEventListener('click', () => {
+      let n = parseInt($('customN').value, 10);
+      if (isNaN(n)) return;
+      n = clamp(n, 3, 300); $('customN').value = n;
+      $('scaleSeg').querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      S.rogue = false;
+      rebuildTopology(n, S.seed, false);
+    });
+
+    $('plainToggle').addEventListener('change', () => {
+      S.includePlain = $('plainToggle').checked;
+      S.schedDirty = true;
+      evaluateSchedule();
+      renderSched();
+    });
+
+    $('typeSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      setTopoType(b.dataset.rogue === '1');
+    }));
+
+    $('seedInput').addEventListener('change', () => {
+      S.seed = ($('seedInput').value || '').trim() || '20261129';
+      $('seedInput').value = S.seed;
+      rebuildTopology(currentScaleN(), S.seed, S.rogue);
+    });
+
+    $('newSeedBtn').addEventListener('click', () => {
+      S.seed = randomSeed();
+      $('seedInput').value = S.seed;
+      rebuildTopology(currentScaleN(), S.seed, S.rogue);
+      toast('已换新种子：' + S.seed);
+    });
+
+    $('copySeedBtn').addEventListener('click', copySeed);
+
+    $('playBtn').addEventListener('click', () => {
+      S.paused = !S.paused;
+      $('playBtn').textContent = S.paused ? '继续' : '暂停';
+    });
+
+    $('stepBtn').addEventListener('click', () => {
+      S.paused = true; $('playBtn').textContent = '继续'; stepTick();
+    });
+
+    $('speedRange').addEventListener('input', e => { S.speed = +e.target.value; startTimer(); });
+
+    $('attackBtn').addEventListener('click', launchAttack);
+    $('clearAttack').addEventListener('click', clearAttack);
+
+    ['wJ', 'wC', 'wE', 'wD'].forEach(id => $(id).addEventListener('input', () => {
+      S.weights = { wJ: +$('wJ').value, wC: +$('wC').value, wE: +$('wE').value, wD: +$('wD').value };
+      S.schedDirty = true;
+      evaluateSchedule();
+      renderSched();
+    }));
+
+    // 事件委托：候选卡与时间轴折叠状态不会被重绘吃掉
+    $('candList').addEventListener('click', ev => {
+      const head = ev.target.closest('[data-act="toggle-cand"]');
+      if (!head) return;
+      const card = head.closest('.cand');
+      const k = card.dataset.key;
+      S.openCands[k] = !S.openCands[k];
+      card.classList.toggle('open', !!S.openCands[k]);
+    });
+
+    $('timeline').addEventListener('click', ev => {
+      const head = ev.target.closest('[data-act="toggle-tick"]');
+      if (!head) return;
+      const item = head.closest('.tick-item');
+      const t = +item.dataset.t;
+      S.openTicks[t] = !S.openTicks[t];
+      item.classList.toggle('open', !!S.openTicks[t] || t === S.tick);
+    });
+
+    let rzTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(rzTimer);
+      rzTimer = setTimeout(renderWave, 80);
+    });
+  }
+
+  function currentScaleN() {
+    const active = $('scaleSeg').querySelector('button.active');
+    return active ? +active.dataset.n : S.nodes.length;
+  }
+
+  /* ---------------- 启动 ---------------- */
+  rebuildTopology(50, S.seed, false);   // 内部已建 DOM + 上色
+  evaluateSchedule();
+  renderSched();
+  renderAll();
+  bind();
+  startTimer();
+  probeService();          // 异步探测，不挡首屏
+
+  // 调试与自检入口
+  window.KBUI = {
+    S, stepTick, rebuildTopology, evaluateSchedule, renderSched, paint, renderWave,
+    setPaused: v => { S.paused = v; $('playBtn').textContent = v ? '继续' : '暂停'; },
+    showTip, hideTip
+  };
+
+  // 演示/截图用 URL 参数：?rogue=SEED 直接进肉鸽图，?tip=<节点id> 让某个节点常显状态卡
+  (function applyUrlParams() {
+    const q = new URLSearchParams(location.search);
+    if (q.has('rogue')) {
+      S.seed = q.get('rogue') || S.seed;
+      $('seedInput').value = S.seed;
+      setTopoType(true);
+    }
+    const tipId = q.get('tip');
+    if (tipId) {
+      setTimeout(() => {
+        const el = S.els.nodes[tipId]; if (!el) return;
+        const r = el.core.getBoundingClientRect();
+        showTip(tipId, r.x + r.width / 2, r.y + r.height / 2);
+      }, 260);
+    }
+  })();
+})();
+</script>
+
+<script>
+/* =========================================================================
+ * 内置自检（只在 ?selftest=1 时运行），结果写到 #selftestOut
+ * ========================================================================= */
+if (typeof document !== 'undefined' && /selftest/.test(location.search)) {
+  (async function () {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const out = [];
+    const ok = (name, pass, extra) => out.push({ name, pass: !!pass, extra: extra == null ? '' : String(extra) });
+    const S = window.KBUI.S;
+
+    await sleep(300);
+
+    // 1 布局不溢出（1366x768 下 main 底部必须落在视口内）
+    const main = document.querySelector('main');
+    const mr = main.getBoundingClientRect();
+    ok('layout.main_inside_viewport', mr.bottom <= innerHeight + 1, `bottom=${mr.bottom.toFixed(1)} vh=${innerHeight}`);
+
+    // 2 SVG 与数量
+    const svg = document.getElementById('topoSvgEl');
+    ok('svg.exists', !!svg, svg ? svg.getAttribute('viewBox') : '');
+    ok('svg.node_count', svg.querySelectorAll('g.node').length === S.nodes.length, `${svg.querySelectorAll('g.node').length}/${S.nodes.length}`);
+    ok('svg.edge_count', svg.querySelectorAll('line.edge').length === S.edges.length, `${svg.querySelectorAll('line.edge').length}/${S.edges.length}`);
+    ok('svg.edge_animated', getComputedStyle(svg.querySelector('line.edge.flow-mesh')).animationName === 'dashM', getComputedStyle(svg.querySelector('line.edge.flow-mesh')).animationName);
+
+    // 3 悬停显示节点状态
+    const nid = S.nodes[3].id;
+    const g = svg.querySelector(`g.node[data-id="${nid}"]`);
+    const gr = g.getBoundingClientRect();
+    g.dispatchEvent(new PointerEvent('pointermove', { clientX: gr.x + gr.width / 2, clientY: gr.y + gr.height / 2, bubbles: true }));
+    await sleep(60);
+    const tip = document.getElementById('nodeTip');
+    ok('tooltip.show_on_hover', tip.classList.contains('show'), tip.className);
+    ok('tooltip.has_node_status', tip.textContent.includes(nid) && /工作状态/.test(tip.textContent) && /刷新值/.test(tip.textContent), tip.textContent.replace(/\s+/g, ' ').slice(0, 80));
+
+    // 4 拖动节点
+    const p0 = { ...S.pos[nid] };
+    g.dispatchEvent(new PointerEvent('pointerdown', { clientX: gr.x + gr.width / 2, clientY: gr.y + gr.height / 2, bubbles: true, pointerId: 1, button: 0 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: gr.x + gr.width / 2 + 70, clientY: gr.y + gr.height / 2 + 45, bubbles: true, pointerId: 1 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: gr.x + gr.width / 2 + 70, clientY: gr.y + gr.height / 2 + 45, bubbles: true, pointerId: 1 }));
+    await sleep(30);
+    const moved = Math.hypot(S.pos[nid].x - p0.x, S.pos[nid].y - p0.y);
+    ok('drag.node_moved', moved > 20, `Δ=${moved.toFixed(1)}`);
+
+    // 5 拖空白平移
+    const vx0 = S.view.x;
+    svg.dispatchEvent(new PointerEvent('pointerdown', { clientX: 200, clientY: 600, bubbles: true, pointerId: 2, button: 0 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 300, clientY: 640, bubbles: true, pointerId: 2 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: 300, clientY: 640, bubbles: true, pointerId: 2 }));
+    await sleep(30);
+    ok('drag.canvas_panned', Math.abs(S.view.x - vx0) > 20, `Δx=${(S.view.x - vx0).toFixed(1)}`);
+
+    // 6 每秒刷新：刷新值递增 + 负载变化 + 节点计数
+    const r0 = S.refresh, load0 = S.load[nid], nr0 = S.nodeRefresh[nid];
+    window.KBUI.stepTick();
+    ok('tick.refresh_counter_increments', S.refresh === r0 + 1, `${r0}->${S.refresh}`);
+    ok('tick.node_refresh_increments', S.nodeRefresh[nid] === nr0 + 1, `${nr0}->${S.nodeRefresh[nid]}`);
+    ok('tick.load_refreshed', S.load[nid] !== load0, `${load0}->${S.load[nid]}`);
+
+    // 7 悬停卡跟随 tick 自更新（刷新值不能停在旧数）
+    const g2 = svg.querySelector(`g.node[data-id="${nid}"]`);
+    const rr2 = g2.getBoundingClientRect();
+    window.KBUI.showTip(nid, rr2.x + rr2.width / 2, rr2.y + rr2.height / 2);
+    const tipTxt0 = tip.textContent;
+    window.KBUI.stepTick();
+    await sleep(20);
+    ok('tooltip.live_refresh', tip.textContent !== tipTxt0 && /刷新值/.test(tip.textContent), tip.textContent.replace(/\s+/g, ' ').slice(0, 60));
+    window.KBUI.hideTip();
+
+    // 8 波动曲线画布可用
+    const cv = document.getElementById('waveCanvas');
+    ok('wave.canvas_sized', cv.clientWidth > 40 && cv.clientHeight > 30, `${cv.clientWidth}x${cv.clientHeight}`);
+    ok('wave.has_data', window.KBUI.S.health.length > 0, S.health.length);
+
+    // 8 攻击按钮真的能点
+    const sel = document.getElementById('attackNode');
+    sel.value = S.nodes[1].id;
+    document.getElementById('attackBtn').click();
+    await sleep(20);
+    ok('attack.launched', !!S.attack && S.attack.node === S.nodes[1].id, S.attack ? S.attack.type : 'null');
+    ok('attack.status_critical', S.status[S.nodes[1].id] === 'critical', S.status[S.nodes[1].id]);
+    document.getElementById('clearAttack').click();
+    await sleep(20);
+    ok('attack.cleared', S.attack === null, String(S.attack));
+
+    // 9 候选卡展开后不被重绘吃掉
+    const head = document.querySelector('#candList .c-head');
+    head.click();
+    const key = head.closest('.cand').dataset.key;
+    window.KBUI.renderSched();
+    await sleep(20);
+    const stillOpen = document.querySelector(`#candList .cand[data-key="${key}"]`).classList.contains('open');
+    ok('cand.open_state_survives_rerender', stillOpen, key);
+
+    // 10 明文开关改变组合数 18 -> 20
+    const before = S.filtered.length;
+    const cb = document.getElementById('plainToggle');
+    cb.checked = true;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+    ok('plain.toggle_changes_candidates', S.filtered.length === before + 2, `${before}->${S.filtered.length}`);
+    cb.checked = false;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+
+    // 11 规模切换
+    document.querySelector('#scaleSeg button[data-n="75"]').click();
+    await sleep(60);
+    ok('scale.switch_to_75', S.nodes.length === 75, S.nodes.length);
+    document.querySelector('#scaleSeg button[data-n="50"]').click();
+    await sleep(60);
+
+    // 12 种子语义：同种子同图、换种子换图
+    const sig = () => JSON.stringify({
+      n: S.nodes.map(x => [x.id, S.pos[x.id].x.toFixed(3), S.pos[x.id].y.toFixed(3)]),
+      e: S.edges.map(e => [e.u, e.v, e.type])
+    });
+    window.KBUI.rebuildTopology(50, '11223344', false); const sigA1 = sig();
+    window.KBUI.rebuildTopology(50, '11223344', false); const sigA2 = sig();
+    window.KBUI.rebuildTopology(50, '55667788', false); const sigB = sig();
+    ok('seed.same_seed_same_map', sigA1 === sigA2, 'len=' + sigA1.length);
+    ok('seed.diff_seed_diff_map', sigA1 !== sigB, 'len=' + sigB.length);
+
+    // 13 复制按钮口径与「换一个」
+    ok('seed.copy_button_label', document.getElementById('copySeedBtn').textContent.trim() === '复制拓扑种子',
+      document.getElementById('copySeedBtn').textContent.trim());
+    const s0 = S.seed;
+    document.getElementById('newSeedBtn').click();
+    await sleep(60);
+    ok('seed.new_seed_changes_map', S.seed !== s0 && /^\d{8}$/.test(S.seed), `${s0}->${S.seed}`);
+
+    // 14 切到随机拓扑（肉鸽）
+    document.querySelector('#typeSeg button[data-rogue="1"]').click();
+    await sleep(80);
+    ok('rogue.builds', S.nodes.length > 0 && S.nodes[0].id.startsWith('R'), S.nodes[0].id);
+
+    // 13 肉鸽图：悬停与拖动同样可用（同一套指针逻辑，换图必须重查节点）
+    const svg2 = document.getElementById('topoSvgEl');
+    const rid = S.nodes[2].id;
+    const rg = svg2.querySelector(`g.node[data-id="${rid}"]`);
+    const rr = rg.getBoundingClientRect();
+    rg.dispatchEvent(new PointerEvent('pointermove', { clientX: rr.x + rr.width / 2, clientY: rr.y + rr.height / 2, bubbles: true }));
+    await sleep(60);
+    ok('rogue.tooltip_on_hover', tip.classList.contains('show') && tip.textContent.includes(rid), tip.textContent.replace(/\s+/g, ' ').slice(0, 60));
+    const rp0 = { ...S.pos[rid] };
+    rg.dispatchEvent(new PointerEvent('pointerdown', { clientX: rr.x + rr.width / 2, clientY: rr.y + rr.height / 2, bubbles: true, pointerId: 3, button: 0 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: rr.x + rr.width / 2 + 50, clientY: rr.y + rr.height / 2 - 40, bubbles: true, pointerId: 3 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { clientX: rr.x + rr.width / 2 + 50, clientY: rr.y + rr.height / 2 - 40, bubbles: true, pointerId: 3 }));
+    await sleep(30);
+    ok('rogue.drag_node_moved', Math.hypot(S.pos[rid].x - rp0.x, S.pos[rid].y - rp0.y) > 20, rid);
+
+    const passCount = out.filter(o => o.pass).length;
+    const pre = document.createElement('pre');
+    pre.id = 'selftestOut';
+    pre.style.cssText = 'position:fixed;left:-9999px;top:0';
+    pre.textContent = JSON.stringify({ total: out.length, passed: passCount, failed: out.filter(o => !o.pass), items: out }, null, 2);
+    document.body.appendChild(pre);
+  })();
+}
+</script>
+</body>
+</html>

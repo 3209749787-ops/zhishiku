@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电力智能防护网络 · 知识库交互台</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --line:#e5e7eb; --line2:#d1d5db;
+    --text:#1f2937; --muted:#6b7280; --hint:#9ca3af;
+    --blue:#185fa5; --blue-bg:#e6f1fb;
+    --green:#0f6e56; --green-bg:#e1f5ee;
+    --amber:#854f0b; --amber-bg:#faeeda;
+    --red:#a32d2d; --red-bg:#fcebeb;
+    --gray-bg:#f1efe8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.6}
+  .topbar{background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+  .topbar h1{font-size:16px;font-weight:600}
+  .topbar .sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .status{display:flex;align-items:center;gap:8px;font-size:13px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--hint)}
+  .dot.ok{background:#16a34a}
+  .dot.err{background:#dc2626}
+  .container{max-width:1080px;margin:0 auto;padding:20px 24px 60px}
+  .tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);margin-bottom:20px}
+  .tab{padding:10px 18px;cursor:pointer;border:none;background:none;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;font-weight:500}
+  .tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+  .pane{display:none}
+  .pane.active{display:block}
+  .grid{display:grid;gap:16px}
+  .cols2{grid-template-columns:1fr 1fr}
+  .cols3{grid-template-columns:repeat(3,1fr)}
+  .cols4{grid-template-columns:repeat(4,1fr)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .card h3{font-size:14px;font-weight:600;margin-bottom:12px}
+  .card h3 .tag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle}
+  .stat-num{font-size:28px;font-weight:600;line-height:1.2}
+  .stat-label{font-size:12px;color:var(--muted)}
+  .badge{display:inline-block;font-size:12px;padding:2px 10px;border-radius:10px;font-weight:500}
+  .b-ready{background:var(--green-bg);color:var(--green)}
+  .b-partial{background:var(--amber-bg);color:var(--amber)}
+  .b-insuff{background:var(--gray-bg);color:var(--muted)}
+  .b-proposed{background:var(--amber-bg);color:var(--amber)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500;font-size:12px;background:#fafafa}
+  td.mono, .mono{font-family:"SF Mono",Consolas,monospace;font-size:12.5px}
+  .kv{display:flex;flex-wrap:wrap;gap:8px}
+  .kv-item{background:#fafafa;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+  .kv-item b{color:var(--muted);font-weight:500;margin-right:6px}
+  .muted{color:var(--muted)}
+  .hint{color:var(--hint);font-size:12px}
+  .null{color:var(--hint);font-style:italic}
+  .warn{background:var(--amber-bg);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:13px}
+  .okbox{background:var(--green-bg);color:var(--green);border-radius:8px;padding:8px 12px;font-size:13px}
+  input,select{width:100%;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font-size:14px;outline:none}
+  input:focus,select:focus{border-color:var(--blue)}
+  button.btn{background:var(--blue);color:#fff;border:none;padding:9px 20px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:500}
+  button.btn:hover{opacity:.92}
+  button.btn:disabled{opacity:.5;cursor:not-allowed}
+  .form-row{display:flex;gap:10px;align-items:flex-end}
+  .form-row>div{flex:1}
+  .form-row label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .empty{padding:30px;text-align:center;color:var(--hint)}
+  .source-ref{font-size:11px;color:var(--hint);font-family:"SF Mono",Consolas,monospace;margin-top:4px}
+  .exec-flag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+  .lock{width:14px;height:14px}
+  .section{margin-bottom:18px}
+  .section-title{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px}
+  pre.code{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;font-size:12px;overflow-x:auto;font-family:"SF Mono",Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <h1>电力智能防护网络 · 知识库交互台</h1>
+    <div class="sub">慢库 / 快库 · 只读查询 · 不执行策略（execution_allowed = false）</div>
+  </div>
+  <div class="status" id="statusBar">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">连接中…</span>
+  </div>
+</div>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" data-tab="overview">总览</button>
+    <button class="tab" data-tab="sample">样本查询</button>
+    <button class="tab" data-tab="module">模块取数</button>
+    <button class="tab" data-tab="accept">验收对照</button>
+  </div>
+
+  <!-- 总览 -->
+  <div class="pane active" id="pane-overview">
+    <div class="grid cols3" id="overviewStats"></div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>三库归属 <span class="tag">inventory</span></h3>
+        <div id="libraryTable"></div>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>模块能力矩阵 <span class="tag">10 模块</span></h3>
+        <div id="moduleMatrix"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 样本查询 -->
+  <div class="pane" id="pane-sample">
+    <div class="card">
+      <h3>按样本 ID 查询需求与综合调度候选</h3>
+      <div class="form-row">
+        <div style="max-width:220px">
+          <label>样本 ID（0–99）</label>
+          <input type="number" id="sampleId" value="76" min="0" max="99">
+        </div>
+        <div>
+          <button class="btn" id="btnSample">查询</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:8px">固定回归样例：样本 76（灵敏度 0.75 / high，算法组合 [6,2,3,2,3]）。</div>
+    </div>
+    <div class="grid" style="margin-top:16px" id="sampleResult"></div>
+  </div>
+
+  <!-- 模块取数 -->
+  <div class="pane" id="pane-module">
+    <div class="card">
+      <h3>按模块取数（模拟智能防护网络调用）</h3>
+      <div class="form-row">
+        <div>
+          <label>模块</label>
+          <select id="moduleSel">
+            <option value="routing">路由调度</option>
+            <option value="adaptive_crypto">自适应加解密</option>
+            <option value="anomaly">异常数据检测与恢复</option>
+            <option value="comprehensive">综合调度</option>
+          </select>
+        </div>
+        <div style="max-width:220px">
+          <label id="moduleParamLabel">参数</label>
+          <input type="number" id="moduleParam" value="2" min="1" max="4">
+        </div>
+        <div>
+          <button class="btn" id="btnModule">取数</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:8px" id="moduleHint">路由调度按 data_type（1–4）查传输时延；综合调度按 sample_id 查候选。</div>
+    </div>
+    <div class="grid" style="margin-top:16px" id="moduleResult"></div>
+  </div>
+
+  <!-- 验收对照 -->
+  <div class="pane" id="pane-accept">
+    <div class="card">
+      <h3>验收标准对照（第一阶段 · 离线原型）</h3>
+      <div id="acceptInfo"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const BASE = "http://127.0.0.1:8710";
+let healthOk = false;
+
+function setStatus(ok, text){
+  healthOk = ok;
+  const d = document.getElementById("statusDot");
+  d.className = "dot " + (ok ? "ok" : "err");
+  document.getElementById("statusText").textContent = text;
+}
+
+// 统一超时：避免网络/服务异常时请求永久挂起
+function fetchWithTimeout(url, opts, ms){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), ms);
+  return fetch(url, Object.assign({}, opts, {signal: ctrl.signal}))
+    .finally(()=>clearTimeout(t));
+}
+
+async function get(path){
+  const r = await fetchWithTimeout(BASE + path, {}, 8000);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+async function post(path, body){
+  const r = await fetchWithTimeout(BASE + path, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(body)
+  }, 8000);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+function renderError(msg){
+  return '<div class="card"><div class="warn">' + msg +
+    '<br><span class="hint">请确认服务已启动：<span class="mono">python -m power_kb.docking_server --demo --port 8710</span></span></div></div>';
+}
+
+function badge(cap){
+  if(cap==="ready") return '<span class="badge b-ready">ready</span>';
+  if(cap==="partial") return '<span class="badge b-partial">partial</span>';
+  return '<span class="badge b-insuff">数据不足</span>';
+}
+function capName(cap){
+  return {ready:"就绪", partial:"部分", data_insufficient:"数据不足"}[cap] || cap;
+}
+
+async function loadOverview(){
+  const inv = await get("/kb/inventory");
+  const libs = inv.libraries;
+  // 统计卡片
+  const total = libs.security_protection.total + libs.communication_scheduling.total + libs.demand_side.total;
+  const ready = (inv.capabilities.ready||[]).length;
+  const partial = (inv.capabilities.partial||[]).length;
+  const insuff = (inv.capabilities.data_insufficient||[]).length;
+  document.getElementById("overviewStats").innerHTML = `
+    <div class="card"><div class="stat-num">${total}</div><div class="stat-label">知识库来源记录（需求+防护+调度）</div></div>
+    <div class="card"><div class="stat-num">${ready}<span class="hint"> / ${ready+partial+insuff}</span></div><div class="stat-label">模块就绪（ready）</div></div>
+    <div class="card"><div class="stat-num">${insuff}</div><div class="stat-label">数据不足模块（不编造）</div></div>`;
+
+  // 三库表
+  const order = ["security_protection","communication_scheduling","network_situation","demand_side"];
+  const rows = order.map(k=>{
+    const l = libs[k];
+    const counts = Object.entries(l.record_counts).map(([rt,n])=>`${rt.replace("_"," ")}: ${n}`).join(" · ");
+    const st = l.status==="ready" ? '<span class="badge b-ready">就绪</span>'
+             : l.status==="pending_runtime_feed" ? '<span class="badge b-insuff">待运行时接入</span>'
+             : l.status;
+    return `<tr><td><b>${l.name_cn}</b><div class="hint">${l.quote}</div></td><td>${counts || '<span class="null">无静态来源</span>'}</td><td class="mono">${l.total}</td><td>${st}</td></tr>`;
+  }).join("");
+  document.getElementById("libraryTable").innerHTML = `
+    <table><thead><tr><th>库</th><th>记录构成</th><th>存量</th><th>状态</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
+
+  // 模块矩阵
+  const mods = await get("/kb/modules");
+  const mrows = mods.modules.map(m=>`
+    <tr><td><b>${m.name_cn}</b><div class="hint">${m.side}</div></td>
+    <td>${badge(m.capability)}</td>
+    <td class="hint">${(m.provides&&m.provides.length?m.provides.join("、"):'—')||'—'}</td>
+    <td class="hint">${(m.missing&&m.missing.length?m.missing.join("、"):'—')||'—'}</td></tr>`).join("");
+  document.getElementById("moduleMatrix").innerHTML = `
+    <table><thead><tr><th>模块</th><th>能力</th><th>能提供</th><th>缺什么</th></tr></thead>
+    <tbody>${mrows}</tbody></table>`;
+}
+
+function srcRefs(refs){
+  if(!refs||!refs.length) return "";
+  const items = refs.slice(0,4).map(s=>`${s.source_name} · ${s.sheet_name||''}${s.cell_range?('!'+s.cell_range):''}`).join("<br>");
+  return `<div class="source-ref">溯源：${items}</div>`;
+}
+
+async function loadSample(){
+  const id = parseInt(document.getElementById("sampleId").value,10);
+  if(isNaN(id)||id<0||id>99){ alert("样本 ID 需在 0–99 之间"); return; }
+  document.getElementById("sampleResult").innerHTML = '<div class="card empty">查询中…</div>';
+  let r;
+  try{
+    r = await post("/kb/serve", {module:"comprehensive", request:{sample_id:id}});
+  }catch(e){
+    document.getElementById("sampleResult").innerHTML = renderError("样本查询失败：" + e.message);
+    return;
+  }
+  const d = r.data || {};
+  const req = d.requirement || {};
+  const cand = (d.candidates&&d.candidates[0]) || null;
+
+  let reqHtml = "";
+  if(req.sample_id !== undefined){
+    reqHtml = `
+      <div class="card">
+        <h3>需求记录（data_requirement）</h3>
+        <div class="kv">
+          <span class="kv-item"><b>sample_id</b>${req.sample_id}</span>
+          <span class="kv-item"><b>data_type</b>${req.data_type}</span>
+          <span class="kv-item"><b>max_delay_s</b>${req.max_delay_s}</span>
+          <span class="kv-item"><b>max_error_rate</b>${req.max_error_rate}</span>
+          <span class="kv-item"><b>min_security_level</b>${req.min_security_level}</span>
+          <span class="kv-item"><b>sensitivity</b>${req.sensitivity}</span>
+          <span class="kv-item"><b>band</b>${req.sensitivity_band}</span>
+        </div>
+        ${srcRefs(req.source_refs)}
+      </div>`;
+  }
+
+  let candHtml = "";
+  if(cand){
+    const alg = cand.algorithm_selection || {};
+    const comp = cand.components || {};
+    const ec = comp.error_combination||{};
+    const rt = comp.route_transmission||{};
+    candHtml = `
+      <div class="card">
+        <h3>综合调度候选 <span class="tag">status=${r.status}</span></h3>
+        <div class="exec-flag" style="color:${cand.execution_allowed===false?'var(--red)':'var(--green)'}">
+          <span>execution_allowed = <b>${cand.execution_allowed}</b></span>
+        </div>
+        <div class="hint" style="margin-top:6px">知识库只给候选与证据，不下发执行。</div>
+        <div class="section" style="margin-top:12px">
+          <div class="section-title">算法组合（加解密/检测/恢复/DoS/路由）</div>
+          <div class="mono">[ ${alg.encryption}, ${alg.anomaly_detection}, ${alg.anomaly_recovery}, ${alg.dos_detection}, ${alg.routing} ]</div>
+        </div>
+        <div class="section">
+          <div class="section-title">关键指标（各自独立，不相加）</div>
+          <div class="kv">
+            <span class="kv-item"><b>组合误差率</b>${ec.combination_error_rate}</span>
+            <span class="kv-item"><b>传输时延</b>${rt.transmission_delay_s} s</span>
+            <span class="kv-item"><b>总时延</b><span class="null">${cand.estimated_total_delay_s===null?'null（#REF! 不补算）':cand.estimated_total_delay_s}</span></span>
+            <span class="kv-item"><b>约束状态</b>${cand.constraint_status}</span>
+          </div>
+        </div>
+        <div class="warn" style="margin-top:10px">${cand.total_delay_reason||''}</div>
+        ${srcRefs(cand.source_refs)}
+      </div>`;
+  } else {
+    candHtml = `<div class="card"><div class="empty">无候选。原因：${r.reason||''}<br><span class="hint">（快库为空时综合调度如实返回 no_candidate，这是正确行为）</span></div></div>`;
+  }
+
+  document.getElementById("sampleResult").innerHTML = reqHtml + candHtml;
+}
+
+function moduleParamKey(module){
+  if(module==="comprehensive") return "sample_id";
+  return "data_type";
+}
+function moduleParamRange(module){
+  return module==="comprehensive" ? {min:0,max:99,label:"样本 ID（0–99）"} : {min:1,max:4,label:"data_type（1–4）"};
+}
+
+function bindModuleSel(){
+  const sel = document.getElementById("moduleSel");
+  const param = document.getElementById("moduleParam");
+  const label = document.getElementById("moduleParamLabel");
+  const hint = document.getElementById("moduleHint");
+  function sync(){
+    const m = sel.value;
+    const range = moduleParamRange(m);
+    label.textContent = range.label;
+    param.min = range.min; param.max = range.max;
+    param.value = m==="comprehensive" ? 76 : 2;
+    hint.textContent = m==="comprehensive"
+      ? "综合调度按 sample_id 查询已批准候选（快库为空时返回 no_candidate）。"
+      : m==="routing" ? "路由调度按 data_type 查 3 个路由算法的传输时延。"
+      : m==="anomaly" ? "异常检测与恢复按 data_type 查联合误差组合。"
+      : "自适应加解密按 data_type 查加解密算法档案。";
+  }
+  sel.addEventListener("change", sync);
+  sync();
+}
+
+async function loadModule(){
+  const m = document.getElementById("moduleSel").value;
+  const p = parseInt(document.getElementById("moduleParam").value,10);
+  const body = {module:m, request:{}};
+  body.request[moduleParamKey(m)] = p;
+  document.getElementById("moduleResult").innerHTML = '<div class="card empty">取数中…</div>';
+  let r;
+  try{
+    r = await post("/kb/serve", body);
+  }catch(e){
+    document.getElementById("moduleResult").innerHTML = renderError("模块取数失败：" + e.message);
+    return;
+  }
+  const d = r.data||{};
+
+  let html = `<div class="card">
+    <h3>模块「${r.module_name_cn}」 <span class="tag">status=${r.status}</span></h3>
+    <div class="exec-flag" style="color:${r.execution_allowed===false?'var(--red)':'var(--green)'}">
+      <span>execution_allowed = <b>${r.execution_allowed}</b></span>
+    </div>`;
+
+  if(r.status==="data_insufficient" || r.status==="rejected" || r.status==="no_candidate"){
+    html += `<div class="warn" style="margin-top:10px">${r.reason||'无数据'}</div>`;
+  } else if(m==="routing" && d.options){
+    const rows = d.options.map(o=>`
+      <tr><td class="mono">路由算法 ${o.route_algorithm_number}</td>
+      <td class="mono">${o.transmission_delay_s}</td>
+      <td class="mono">${o.execution_delay_s}</td>
+      <td class="hint">${o.source_refs[0].sheet_name}!${o.source_refs[0].cell_range}</td></tr>`).join("");
+    html += `<table style="margin-top:12px"><thead><tr><th>算法</th><th>传输时延(s)</th><th>执行时延(s)</th><th>来源</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div class="hint" style="margin-top:8px">传输时延 ≠ 算法执行时延，两字段分开，不互替。</div>`;
+  } else if(m==="adaptive_crypto" && d.algorithms){
+    const rows = d.algorithms.map(a=>`
+      <tr><td class="mono">${a.algorithm_key}</td>
+      <td class="mono">${a.execution_delay_s}</td>
+      <td class="mono">${a.security_level===null?'<span class="null">null</span>':a.security_level}</td>
+      <td class="hint">${a.source_refs[0].sheet_name}!${a.source_refs[0].cell_range}</td></tr>`).join("");
+    html += `<table style="margin-top:12px"><thead><tr><th>算法键</th><th>执行时延(s)</th><th>安全等级</th><th>来源</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  } else if(m==="anomaly" && d.items){
+    const rows = d.items.map(c=>`
+      <tr><td class="mono">检测 ${c.detector_algorithm_number} × 恢复 ${c.recovery_algorithm_number}</td>
+      <td class="mono">${c.combination_error_rate}</td>
+      <td class="hint">${c.source_refs[0].sheet_name}!${c.source_refs[0].cell_range}</td></tr>`).join("");
+    html += `<table style="margin-top:12px"><thead><tr><th>组合</th><th>联合误差率</th><th>来源</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div class="hint" style="margin-top:8px">联合误差率不可拆成两个单算法误差相加。</div>`;
+  } else {
+    html += `<pre class="code" style="margin-top:12px">${JSON.stringify(r,null,2)}</pre>`;
+  }
+  html += `</div>`;
+  document.getElementById("moduleResult").innerHTML = html;
+}
+
+function loadAccept(){
+  document.getElementById("acceptInfo").innerHTML = `
+    <div class="warn" style="margin-bottom:14px">当前为<b>第一阶段（离线原型）</b>。第二阶段（现场集成）的 D-07~D-10、P 类性能、现场安全分区等项均为「待确认」，界面不以“通过”呈现。</div>
+    <div class="grid cols2">
+      <div class="card"><h3>数据导入与兼容（A，28 项）</h3>
+        <div class="hint">149 条来源记录数量与主键、算法键 category:number、非加解密安全等级为 null、联合误差/路由时延矩阵逐项一致、#REF! 损坏公式隔离、幂等导入、来源溯源、负例隔离。</div>
+      </div>
+      <div class="card"><h3>模式与版本（S，9 项）</h3>
+        <div class="hint">Schema.jsonl 恰好 10 行、每行独立 JSON Schema、record_type 路由、未知类型拒绝、149 条基线全量校验、三类负例拒绝、空值≠0/空串。</div>
+      </div>
+      <div class="card"><h3>灵敏度规则（R，7 项）</h3>
+        <div class="hint">边界 0/0.3/0.7/1 确定性分级（端点归属为 proposed 待确认）、越界与非法输入拒绝、灵敏度不自动改写安全等级。</div>
+      </div>
+      <div class="card"><h3>样本 76 回归（C，10 项）</h3>
+        <div class="kv">
+          <span class="kv-item"><b>sensitivity</b>0.75 / high</span>
+          <span class="kv-item"><b>组合</b>[6,2,3,2,3]</span>
+          <span class="kv-item"><b>组合误差</b>0.045872</span>
+          <span class="kv-item"><b>传输时延</b>0.02900706</span>
+          <span class="kv-item"><b>总时延</b><span class="null">null</span></span>
+        </div>
+      </div>
+      <div class="card"><h3>检索与调度联动（Q，18 项）</h3>
+        <div class="hint">确定性查询、类型/灵敏度过滤不标可执行、历史 strategy_record 不自动 approved、总时延未知返回不可执行、无匹配不触发新策略。</div>
+      </div>
+      <div class="card"><h3>快慢库与版本（K，14 项）</h3>
+        <div class="hint">快库不含完整日志/证据、状态机 candidate→validated→approved、7 种 result_status、run_id 幂等、回滚恢复旧版本。</div>
+      </div>
+      <div class="card"><h3>安全与故障注入（F，10 项）</h3>
+        <div class="hint">来源哈希变化拒绝、故障不自动执行、伪造历史成功不 approved、日志不含口令令牌。</div>
+      </div>
+      <div class="card"><h3>性能（P，14 项）· 第二阶段</h3>
+        <div class="hint">快库 P95/P99、CPU/内存/磁盘、版本切换回滚耗时、中心失联恢复——阈值未签认前为「待确认」，不写“达标”。</div>
+      </div>
+    </div>
+    <div class="okbox" style="margin-top:14px">可运行验证：<b>python -m power_kb</b>（导入 149 条）· <b>python -m power_kb.acceptance_test</b>（44 项）· <b>python -m power_kb.docking_test</b>（41 项）。</div>
+  `;
+}
+
+// 页签切换
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    document.getElementById("pane-"+t.dataset.tab).classList.add("active");
+  });
+});
+document.getElementById("btnSample").addEventListener("click", loadSample);
+document.getElementById("btnModule").addEventListener("click", loadModule);
+document.getElementById("sampleId").addEventListener("keydown", e=>{ if(e.key==="Enter") loadSample(); });
+document.getElementById("moduleParam").addEventListener("keydown", e=>{ if(e.key==="Enter") loadModule(); });
+
+async function init(){
+  bindModuleSel();
+  loadAccept();
+  try{
+    const h = await get("/kb/health");
+    if(h.status==="ok"){ setStatus(true, "服务在线 · " + h.modules + " 模块 · 只读"); }
+    await loadOverview();
+  }catch(e){
+    setStatus(false, "无法连接知识库服务（请先启动服务）");
+    document.getElementById("overviewStats").innerHTML = '<div class="card empty" style="grid-column:1/-1">无法连接 http://127.0.0.1:8710，请先运行：<br><span class="mono">python -m power_kb.docking_server --demo --port 8710</span></div>';
+  }
+}
+init();
+</script>
+</body>
+</html>

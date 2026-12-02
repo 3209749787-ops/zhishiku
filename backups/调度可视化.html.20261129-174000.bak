@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>新型电力系统 · 智能调度可视化大屏</title>
+<!--
+  单文件演示：内联 CSS/JS，不引外部 CDN、不引外部字体，file:// 双击即可运行。
+  边界：本文件为「综合调度适配层」可视化；真正的优化求解走外部综合调度算法（尚未接入），
+        最终决策为可替换占位算法（DenseDecision），非最终方案。
+  口径：真实样本 76 取自 之前\ 目录 Excel（副本输入数据(1).xlsx / 综合调度_算法量化指标汇总(1).xlsx）；
+        拓扑规模、肉鸽生成、攻击注入均为 synthetic 演示数据，不写入来源存量。
+  硬约束：execution_allowed 恒为 false。
+-->
+<style>
+  :root{
+    --bg:#f3f5f7; --card:#ffffff; --line:#e2e6ea; --line2:#c9d1d9;
+    --text:#1f2937; --muted:#606b78; --hint:#9aa4af;
+    --blue:#185fa5; --blue-bg:#e6f1fb;
+    --green:#16a34a; --green-bg:#e3f5ea;
+    --yellow:#d9a406; --yellow-bg:#fbf2da;
+    --orange:#e07b1a; --orange-bg:#fdeedd;
+    --red:#dc2626; --red-bg:#fcebeb;
+    --gray:#9aa4af; --gray-bg:#eef0f2;
+    --panel-radius:12px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.5;overflow:hidden}
+  button{font-family:inherit}
+  /* 顶栏 */
+  .topbar{background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+  .topbar h1{font-size:15px;font-weight:600}
+  .topbar .sub{font-size:11px;color:var(--muted)}
+  .badge{display:inline-block;font-size:11px;padding:2px 9px;border-radius:10px;font-weight:500}
+  .badge.demo{background:var(--yellow-bg);color:var(--yellow)}
+  .badge.live{background:var(--green-bg);color:var(--green)}
+  .ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .ctrl label{font-size:12px;color:var(--muted)}
+  .seg{display:inline-flex;border:1px solid var(--line2);border-radius:9px;overflow:hidden}
+  .seg button{border:none;background:var(--card);padding:5px 12px;font-size:12px;cursor:pointer;color:var(--muted)}
+  .seg button.active{background:var(--blue);color:#fff;font-weight:500}
+  input[type=number],input[type=text],select{padding:6px 9px;border:1px solid var(--line2);border-radius:8px;font-size:12.5px;outline:none;background:#fff;color:var(--text)}
+  input:focus,select:focus{border-color:var(--blue)}
+  input.num{width:74px}
+  button.btn{background:var(--blue);color:#fff;border:none;padding:7px 15px;border-radius:8px;font-size:12.5px;cursor:pointer;font-weight:500}
+  button.btn:hover{opacity:.92}
+  button.btn.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue)}
+  button.btn.danger{background:var(--red)}
+  /* 主布局：横屏一屏，左右两半，禁止纵向堆叠 */
+  main{height:calc(100vh - 64px);display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px;min-height:0}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--panel-radius);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .panel-head{padding:9px 13px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .panel-head h3{font-size:13px;font-weight:600}
+  .panel-head .hint{font-size:11px;color:var(--hint)}
+  .panel-body{flex:1;min-height:0;overflow:auto;padding:10px 13px}
+  /* 左半屏 */
+  .left{display:flex;flex-direction:column;min-height:0}
+  .topo-wrap{flex:1;min-height:0;position:relative}
+  .topo-wrap svg{width:100%;height:100%;display:block}
+  .topo-meta{display:flex;gap:14px;flex-wrap:wrap;padding:8px 13px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .topo-meta b{color:var(--text)}
+  /* 图例 */
+  .legend{display:flex;gap:12px;flex-wrap:wrap;padding:8px 13px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted)}
+  .legend .li{display:flex;align-items:center;gap:5px}
+  .sw{width:11px;height:11px;border-radius:50%;display:inline-block}
+  /* 攻击区 */
+  .attack-box{padding:10px 13px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+  .attack-box .field{display:flex;flex-direction:column;gap:3px}
+  .attack-box .field label{font-size:11px;color:var(--muted)}
+  .rules{margin:0 13px 10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .rules summary{padding:8px 12px;cursor:pointer;font-size:12px;color:var(--muted)}
+  .rules table{font-size:11.5px}
+  /* 右半屏 */
+  .right{display:grid;grid-template-rows:minmax(0,1fr) 178px 128px;gap:10px;min-height:0}
+  .right-top{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:0}
+  /* 时间轴 */
+  .timeline-list{display:flex;flex-direction:column;gap:6px}
+  .tick-item{border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:#fafbfc}
+  .tick-item.current{border-color:var(--blue);background:var(--blue-bg)}
+  .tick-item .t-head{display:flex;justify-content:space-between;cursor:pointer;font-size:12px}
+  .tick-item .t-body{margin-top:6px;font-size:11.5px;color:var(--muted);display:none}
+  .tick-item.open .t-body{display:block}
+  .tick-item ul{margin-left:16px}
+  /* 算法流水线 */
+  .pipe{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .pipe .step{flex:1;min-width:74px;border:1px solid var(--line);border-radius:9px;padding:7px 8px;text-align:center;background:#fafbfc}
+  .pipe .step .s-name{font-size:11.5px;font-weight:600}
+  .pipe .step .s-num{font-size:13px;color:var(--blue);font-weight:600}
+  .cand{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;overflow:hidden}
+  .cand .c-head{display:flex;align-items:center;gap:8px;padding:8px 11px;cursor:pointer}
+  .cand .rank{width:20px;height:20px;border-radius:50%;background:var(--blue-bg);color:var(--blue);font-weight:600;display:flex;align-items:center;justify-content:center;font-size:11px}
+  .cand.win .rank{background:var(--green);color:#fff}
+  .cand .c-title{flex:1;font-size:12px;font-weight:500}
+  .cand .c-score{font-size:12.5px;font-weight:600;color:var(--blue)}
+  .cand .c-body{display:none;border-top:1px solid var(--line);padding:9px 11px;font-size:11.5px}
+  .cand.open .c-body{display:block}
+  .cand table{width:100%;border-collapse:collapse;font-size:11.5px}
+  .cand th,.cand td{padding:4px 7px;border-bottom:1px solid var(--line);text-align:left}
+  .cand th{color:var(--muted);font-weight:500}
+  .reject{font-size:11.5px;color:var(--red);margin:4px 0}
+  .weights-row{display:flex;gap:12px;flex-wrap:wrap;margin:6px 0 10px;font-size:11.5px;color:var(--muted)}
+  .weights-row label{display:flex;align-items:center;gap:5px}
+  .weights-row input[type=range]{width:70px}
+  .matched{border:1px dashed var(--line2);border-radius:9px;padding:8px 11px;margin-top:8px;font-size:11.5px;color:var(--muted)}
+  /* 波动曲线 */
+  .wave-body{flex:1;min-height:0;position:relative;padding:6px 10px}
+  .wave-body canvas{width:100%;height:100%;display:block}
+  /* 决策 */
+  .decision{padding:10px 13px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+  .decision .d-final{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .decision .d-winner{font-size:14px;font-weight:600;color:var(--green)}
+  .placeholder-tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:10px;background:var(--orange-bg);color:var(--orange)}
+  .decision .kv{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+  .muted{color:var(--muted)}
+  .hint{color:var(--hint);font-size:11px}
+  .mono{font-family:"SF Mono",Consolas,monospace;font-size:11.5px}
+  .note{font-size:11px;color:var(--hint);margin-top:4px}
+  .flag-lock{color:var(--gray);font-size:11px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div>
+    <h1>新型电力系统 · 智能调度可视化大屏</h1>
+    <div class="sub">三层架构：安全中心（云）— 智能路由器（边）— 终端（端）；适配层只给方案与分项，不直接执行策略</div>
+  </div>
+  <span id="dataBadge" class="badge demo">演示数据</span>
+  <span class="flag-lock">execution_allowed = false</span>
+
+  <div class="ctrl">
+    <label>规模</label>
+    <div class="seg" id="scaleSeg">
+      <button data-n="50" class="active">50</button>
+      <button data-n="75">75</button>
+      <button data-n="125">125</button>
+    </div>
+    <input type="number" class="num" id="customN" min="3" max="300" placeholder="自定义 3–300">
+    <button class="btn ghost" id="applyCustom">应用</button>
+  </div>
+
+  <div class="ctrl">
+    <label>seed</label>
+    <input type="text" id="seedInput" class="num" style="width:90px" value="20261129">
+    <button class="btn ghost" id="rogueBtn">肉鸽生成器</button>
+  </div>
+
+  <div class="ctrl">
+    <button class="btn" id="playBtn">暂停</button>
+    <button class="btn ghost" id="stepBtn">单步</button>
+    <label>速度</label>
+    <input type="range" id="speedRange" min="1" max="10" value="5">
+  </div>
+</header>
+
+<main>
+  <!-- 左半屏：电网运行结构拓扑 -->
+  <section class="panel left">
+    <div class="panel-head">
+      <h3>电网运行结构（拓扑）</h3>
+      <span class="hint">骨干环 + 边缘 Mesh（度域 2–4，冗余链路≥2）+ 末端树；非规则格子</span>
+    </div>
+    <div class="topo-wrap" id="topoSvg"></div>
+    <div class="topo-meta" id="topoMeta"></div>
+    <div class="legend" id="legend"></div>
+
+    <details class="rules">
+      <summary>攻击传播规则（待张老师确认 · 演示口径）</summary>
+      <table>
+        <thead><tr><th>攻击类型</th><th>每跳范围</th><th>扩散节奏</th><th>状态演变</th><th>回退条件</th></tr></thead>
+        <tbody>
+          <tr><td>篡改类</td><td>直连邻居 1 跳</td><td>每 tick 一跳</td><td>源红 → 邻居黄，2 tick 后转橙</td><td>隔离后 3 tick 恢复正常</td></tr>
+          <tr><td>DoS</td><td>直连链路及其邻居</td><td>每 tick 一跳</td><td>链路橙 → 源红，末端终端 3 tick 后离线（灰）</td><td>限流迁移后 4 tick 缓解</td></tr>
+          <tr><td>LDoS</td><td>环 / Mesh 邻居</td><td>每 2 tick 一跳（慢速）</td><td>缓慢转橙，瓶颈链路转红</td><td>阈值调优后 5 tick 缓解</td></tr>
+          <tr><td>拥塞</td><td>Mesh 同环邻居</td><td>每 tick 按概率半跳</td><td>以橙为主，不直接打离线</td><td>负载均衡后 2 tick 回落</td></tr>
+        </tbody>
+      </table>
+    </details>
+
+    <div class="attack-box">
+      <div class="field">
+        <label>攻击节点（下拉或图上点选）</label>
+        <select id="attackNode"></select>
+      </div>
+      <div class="field">
+        <label>攻击类型</label>
+        <select id="attackType">
+          <option value="tamper">篡改类</option>
+          <option value="dos">DoS</option>
+          <option value="ldos">LDoS</option>
+          <option value="congestion">拥塞</option>
+        </select>
+      </div>
+      <button class="btn danger" id="attackBtn">发起网络攻击</button>
+      <button class="btn ghost" id="clearAttack">清除攻击</button>
+    </div>
+  </section>
+
+  <!-- 右半屏 -->
+  <section class="right">
+    <div class="right-top">
+      <!-- 时序时间轴 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h3>时序时间轴</h3>
+          <span class="hint" id="tickLabel">tick 0</span>
+        </div>
+        <div class="panel-body">
+          <div class="timeline-list" id="timeline"></div>
+        </div>
+      </section>
+
+      <!-- 智能调度算法可视化 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h3>智能调度算法可视化</h3>
+          <span class="hint">候选枚举 → 约束过滤 → 打分排序 → Top-N</span>
+        </div>
+        <div class="panel-body">
+          <div class="pipe" id="pipe"></div>
+
+          <div class="weights-row">
+            <label>Jaccard <input type="range" id="wJ" min="0" max="1" step="0.05" value="0.333"></label>
+            <label>余弦 <input type="range" id="wC" min="0" max="1" step="0.05" value="0.333"></label>
+            <label>欧式 <input type="range" id="wE" min="0" max="1" step="0.05" value="0.333"></label>
+            <label>差分项权重 <input type="range" id="wD" min="0" max="1" step="0.05" value="0.2"></label>
+          </div>
+
+          <div class="weights-row">
+            <label><input type="checkbox" id="plainToggle"> 包含明文基线 enc_plain（synthetic）：10 加密 × 2 路径 = 20 组合；默认 9 × 2 = 18 组合</label>
+          </div>
+
+          <div class="kv" style="margin-bottom:8px">
+            <span class="kv-item"><b>样本 76</b>类型2 · 时延上限 1.154s · 误差上限 0.067 · 安全等级 1 · 灵敏度 0.75</span>
+            <span class="kv-item"><b>历史基线</b>enc-6/检测2/恢复3/DoS2/路由3 · 传输 0.02900706s · 联合误差 0.045872</span>
+          </div>
+          <div class="note">数据来源：<span class="mono">之前\</span> 目录 Excel（副本输入数据(1).xlsx / 综合调度_算法量化指标汇总(1).xlsx）；拓扑、肉鸽、攻击注入为 synthetic 演示数据。历史目标函数值以 <span class="mono">reference_objective_value</span>=1.0519 标注，仅对比、不混算。</div>
+
+          <div id="rejectList"></div>
+          <div id="candList"></div>
+
+          <div class="matched" id="matchedStrategy"></div>
+          <div class="note">评分语义：<span class="mono">objective_value</span> = 知识库适配层加权评分（非目标函数值）；历史目标函数值以 <span class="mono">reference_objective_value</span> 标注，仅对比、不混算。</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 网络波动曲线 -->
+    <section class="panel">
+      <div class="panel-head">
+        <h3>网络波动曲线（状态值 / tick）</h3>
+        <span class="hint">红色竖线 = 攻击注入点</span>
+      </div>
+      <div class="wave-body"><canvas id="waveCanvas"></canvas></div>
+    </section>
+
+    <!-- 最终决策策略 -->
+    <section class="panel decision">
+      <div class="panel-head" style="border-bottom:1px solid var(--line);padding:0 0 6px">
+        <h3>最终决策策略</h3>
+        <span class="placeholder-tag">占位算法，非最终方案</span>
+      </div>
+      <div class="d-final" id="decisionBox"></div>
+      <div class="kv" id="decisionKv"></div>
+      <div class="note">DenseDecision 为 1:1 占位实现：四个候选总分归一后等权合成取最高；TODO：替换为外部综合调度算法（ExternalDispatcher 接口待接入）。历史固化方案仅作对比基线，不可当可执行候选。</div>
+    </section>
+  </section>
+</main>
+
+<script>
+/* =========================================================================
+ * 纯逻辑层（无 DOM 依赖，便于离线复算与自测）
+ * ========================================================================= */
+(function (global) {
+  'use strict';
+
+  // 确定性 PRNG（mulberry32）：同 seed 同序列，不使用全局 Math.random 决定拓扑
+  function mulberry32(seed) {
+    let a = (seed >>> 0) || 1;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function toSeed(v) {
+    if (typeof v === 'number') return v >>> 0;
+    const s = String(v == null ? '' : v);
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+
+  const MIN_NODES = 3, MAX_NODES = 300, EDGE_RATIO = 0.26;
+
+  // 分层比例：云 1，边约占剩余 26%，其余为终端；50 时 = 1 / 13 / 36
+  function layerCounts(n) {
+    n = Math.max(MIN_NODES, Math.min(MAX_NODES, Math.round(n)));
+    const cloud = 1, rest = n - cloud;
+    let edge = Math.round(rest * EDGE_RATIO);
+    edge = Math.max(1, Math.min(edge, rest - 1));
+    const terminal = rest - edge;
+    return { n, cloud, edge, terminal };
+  }
+
+  function bfsConnected(nodes, edges) {
+    if (!nodes.length) return false;
+    const adj = {};
+    nodes.forEach(x => { adj[x.id] = []; });
+    edges.forEach(e => { adj[e.u].push(e.v); adj[e.v].push(e.u); });
+    const seen = new Set([nodes[0].id]); const q = [nodes[0].id];
+    while (q.length) {
+      const cur = q.shift();
+      adj[cur].forEach(nx => { if (!seen.has(nx)) { seen.add(nx); q.push(nx); } });
+    }
+    return seen.size === nodes.length;
+  }
+
+  // 标准三层拓扑：骨干环 + 边缘 Mesh（环 + 短弦）+ 末端树
+  function buildLayered(n, seed) {
+    const lc = layerCounts(n);
+    const rng = mulberry32(toSeed(seed));
+    const nodes = []; const edges = []; const emap = new Set();
+    const addEdge = (u, v, type) => {
+      if (u === v) return;
+      const k = [u, v].sort().join('|');
+      if (emap.has(k)) return;
+      emap.add(k); edges.push({ u, v, type });
+    };
+    nodes.push({ id: 'C0', layer: 'cloud', type: 'cloud', index: 0 });
+    const edgeIds = [];
+    for (let i = 0; i < lc.edge; i++) { const id = 'E' + i; edgeIds.push(id); nodes.push({ id, layer: 'edge', type: 'edge', index: i }); }
+    const termIds = [];
+    for (let j = 0; j < lc.terminal; j++) { const id = 'T' + j; termIds.push(id); nodes.push({ id, layer: 'terminal', type: 'terminal', index: j }); }
+
+    // 骨干有线双上联（冗余上联）
+    addEdge('C0', edgeIds[0], 'wire');
+    if (edgeIds.length >= 2) addEdge('C0', edgeIds[1], 'wire');
+    // 边缘 Mesh 环
+    for (let i = 0; i < edgeIds.length; i++) addEdge(edgeIds[i], edgeIds[(i + 1) % edgeIds.length], 'mesh');
+    // 短弦：环距 2，随机取约一半，把平均度拉到约 3（度域 2–4），避免规则格子
+    if (edgeIds.length >= 4) {
+      const cand = [];
+      for (let i = 0; i < edgeIds.length; i++) cand.push([edgeIds[i], edgeIds[(i + 2) % edgeIds.length]]);
+      for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
+      const chordTarget = Math.floor(edgeIds.length / 2);
+      for (let i = 0; i < Math.min(chordTarget, cand.length); i++) addEdge(cand[i][0], cand[i][1], 'mesh');
+    }
+    // 末端树：按取模挂载到路由器
+    termIds.forEach((t, j) => addEdge(edgeIds[j % edgeIds.length], t, 'terminal'));
+
+    return { nodes, edges, layerCounts: lc, connected: bfsConnected(nodes, edges), seed: toSeed(seed), rogue: false };
+  }
+
+  // 肉鸽随机拓扑：链式生成树保证连通，再随机补弦；同 seed 同图
+  function buildRogue(seed, n) {
+    const N = Math.max(2, Math.min(MAX_NODES, Math.round(n)));
+    const rng = mulberry32(toSeed(seed));
+    const nodes = []; const edges = []; const emap = new Set();
+    const ids = Array.from({ length: N }, (_, i) => 'R' + i);
+    nodes.push({ id: ids[0], layer: 'cloud', type: 'cloud', index: 0 });
+    for (let i = 1; i < N; i++) { const t = rng() < 0.5 ? 'edge' : 'terminal'; nodes.push({ id: ids[i], layer: t, type: t, index: i }); }
+    const addEdge = (u, v) => {
+      if (u === v) return; const k = [u, v].sort().join('|');
+      if (emap.has(k)) return; emap.add(k); edges.push({ u, v, type: 'mesh' });
+    };
+    for (let i = 0; i < N - 1; i++) addEdge(ids[i], ids[i + 1]); // 生成树
+    const extra = Math.floor(rng() * (N - 1)); // 0..N-2 条随机弦
+    for (let k = 0; k < extra; k++) {
+      const a = ids[Math.floor(rng() * N)], b = ids[Math.floor(rng() * N)];
+      addEdge(a, b);
+    }
+    const edge = nodes.filter(x => x.type === 'edge').length;
+    const terminal = nodes.filter(x => x.type === 'terminal').length;
+    return { nodes, edges, layerCounts: { n: N, cloud: 1, edge, terminal }, connected: bfsConnected(nodes, edges), seed: toSeed(seed), rogue: true };
+  }
+
+  /* ---------------- 调度候选与评分（适配层，可手算复算） ---------------- */
+
+  // 真实样本 76（来源：之前\ 目录 Excel）：类型2、时延上限 1.154、误差上限 0.067、安全等级 1、灵敏度 0.75
+  const REQUIREMENT_76 = {
+    sample_id: 76, data_type: 2,
+    max_delay_s: 1.154, max_error_rate: 0.067,
+    min_security_level: 1, sensitivity: 0.75,
+    anomaly_detection: 2, anomaly_recovery: 3, dos_detection: 2
+  };
+  // 真实基线结果：加解密6 / 检测2 / 恢复3 / DoS2 / 路由3；传输时延 0.02900706；组合误差率 0.045872
+  const BASELINE = { enc: 6, det: 2, rec: 3, dos: 2, route: 3, transmission_delay_s: 0.02900706, error_rate: 0.045872, security_level: 3 };
+
+  // 9 条真实加密 profile（执行时延 / 安全等级，取自 Excel 算法量化指标汇总）
+  const ENC_PROFILES = [
+    { n: 1, name: 'enc-1', exec: 0.169828, sec: 1 },
+    { n: 2, name: 'enc-2', exec: 0.328448, sec: 3 },
+    { n: 3, name: 'enc-3', exec: 0.378262, sec: 2 },
+    { n: 4, name: 'enc-4', exec: 0.273172, sec: 2 },
+    { n: 5, name: 'enc-5', exec: 0.106071, sec: 3 },
+    { n: 6, name: 'enc-6', exec: 0.115772, sec: 1 },
+    { n: 7, name: 'enc-7', exec: 0.135085, sec: 3 },
+    { n: 8, name: 'enc-8', exec: 7.880976, sec: 1 }, // 真实异常值，毫秒级时延约束下天然淘汰
+    { n: 9, name: 'enc-9', exec: 0.477982, sec: 2 }
+  ];
+  // synthetic 明文基线（仅在勾选时追加，不改变源表 9 条语义）
+  const PLAIN_PROFILE = { n: 0, name: 'enc_plain', exec: 0.001, sec: 1, plain: true };
+
+  // 2 条路径候选；P2 路由3×类型2 对齐真实 0.02900706，P1 为演示对照值
+  const PATHS = [
+    { key: 'P1', name: 'a->E0->b', rno: 2, trans: 0.02822911 },
+    { key: 'P2', name: 'a->E1->b', rno: 3, trans: 0.02900706 }
+  ];
+  const COMBO_ERROR = 0.045872; // 检测2×恢复3 联合误差率（不可拆成两个单算法误差相加）
+
+  // 枚举：路径 × 加密；默认 9×2=18 组合；开启明文基线追加 2 条 = 20 组合
+  function enumerateCandidates(includePlain) {
+    const encs = includePlain ? ENC_PROFILES.concat([PLAIN_PROFILE]) : ENC_PROFILES;
+    const out = [];
+    PATHS.forEach(p => {
+      encs.forEach(e => {
+        out.push({
+          route: p.name, route_key: p.key, rno: p.rno,
+          enc: e.n, enc_name: e.name, plain: !!e.plain,
+          exec: e.exec, sec: e.sec, trans: p.trans, error: COMBO_ERROR
+        });
+      });
+    });
+    return out;
+  }
+
+  // 约束过滤：时延分项各自对照上限（execution / transmission 不相加）；误差对照联合误差；安全等级对照下限
+  function filterCandidates(options, req) {
+    return options.map(o => {
+      const reasons = [];
+      if (o.exec > req.max_delay_s) reasons.push('delay_exceeded');
+      if (o.trans > req.max_delay_s) reasons.push('delay_exceeded');
+      if (o.error > req.max_error_rate) reasons.push('error_exceeded');
+      if (o.sec < req.min_security_level) reasons.push('security_insufficient');
+      o.feasible = reasons.length === 0;
+      o.reject_reason = reasons[0] || null;
+      o.reject_reasons = reasons;
+      return o;
+    });
+  }
+
+  // 状态向量各维量纲尺度（用于归一化）
+  const V_SCALE = [9, 3, 3, 3, 3]; // [enc, det, rec, dos, route]
+  function vecOf(c) { return [c.enc, REQUIREMENT_76.anomaly_detection, REQUIREMENT_76.anomaly_recovery, REQUIREMENT_76.dos_detection, c.rno]; }
+  function baselineVec() { return [BASELINE.enc, BASELINE.det, BASELINE.rec, BASELINE.dos, BASELINE.route]; }
+  function normVec(v) { return v.map((x, i) => x / V_SCALE[i]); }
+
+  function jaccard(aSet, bSet) {
+    const inter = aSet.filter(x => bSet.includes(x)).length;
+    const union = aSet.length + bSet.length - inter;
+    return union === 0 ? 0 : inter / union;
+  }
+  function cosine(a, b) {
+    let dot = 0, na = 0, nb = 0;
+    for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+    const denom = Math.sqrt(na) * Math.sqrt(nb);
+    return denom === 0 ? 0 : dot / denom;
+  }
+  function euclid(a, b) { return Math.sqrt(a.reduce((s, x, i) => s + (x - b[i]) * (x - b[i]), 0)); }
+
+  // 评分：Jaccard + 余弦 + 欧式相似度 加权，叠加差分项（当前向量 vs 历史基线向量差值）
+  // 欧式距离转相似度：sE = 1 / (1 + d)；差分项 Δ = d / Dmax，Dmax 为量纲域最大 L2
+  const DMAX = Math.sqrt(V_SCALE.reduce((s, x) => s + x * x, 0));
+
+  function scoreCandidate(c, weights) {
+    const v = vecOf(c), h = baselineVec();
+    const vn = normVec(v), hn = normVec(h);
+    // 动作集合：类目-算法 标签
+    const aSet = ['enc:' + c.enc, 'det:' + REQUIREMENT_76.anomaly_detection, 'rec:' + REQUIREMENT_76.anomaly_recovery, 'dos:' + REQUIREMENT_76.dos_detection, 'route:' + c.rno];
+    const bSet = ['enc:' + BASELINE.enc, 'det:' + BASELINE.det, 'rec:' + BASELINE.rec, 'dos:' + BASELINE.dos, 'route:' + BASELINE.route];
+    const J = jaccard(aSet, bSet);
+    const C = cosine(vn, hn);
+    const d = euclid(v, h);
+    const sE = 1 / (1 + d);
+    const delta = d / DMAX;
+    const wSum = weights.wJ + weights.wC + weights.wE;
+    const wJ = wSum > 0 ? weights.wJ / wSum : 1 / 3;
+    const wC = wSum > 0 ? weights.wC / wSum : 1 / 3;
+    const wE = wSum > 0 ? weights.wE / wSum : 1 / 3;
+    const score = wJ * J + wC * C + wE * sE - weights.wD * delta;
+    return {
+      candidate: c, vec: v, baselineVec: h,
+      jaccard: J, cosine: C, euclid: d, euclidSim: sE, delta,
+      weights: { wJ, wC, wE, wD: weights.wD },
+      score, aSet, bSet
+    };
+  }
+
+  // 取 Top-N：可行候选中按适配层加权评分降序
+  function rankCandidates(feasible, weights, topN) {
+    const scored = feasible.map(c => scoreCandidate(c, weights));
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, topN);
+  }
+
+  // 占位决策：四个候选总分归一后等权合成取最高（TODO 替换外部综合调度算法）
+  function DenseDecision() {
+    this.kind = 'placeholder';
+    this.decide = function (scoredList) {
+      const total = scoredList.reduce((s, x) => s + Math.max(0, x.score), 0);
+      const props = scoredList.map(x => ({ item: x, prop: total > 0 ? Math.max(0, x.score) / total : 1 / scoredList.length }));
+      let winner = props[0];
+      props.forEach(p => { if (p.prop > winner.prop) winner = p; });
+      return { winner, props, solver: 'placeholder', note: '占位算法：总分归一后等权合成取最高，非最终方案' };
+    };
+  }
+
+  global.KB = {
+    mulberry32, toSeed, layerCounts, bfsConnected,
+    buildLayered, buildRogue,
+    REQUIREMENT_76, BASELINE, ENC_PROFILES, PLAIN_PROFILE, PATHS, COMBO_ERROR,
+    enumerateCandidates, filterCandidates, scoreCandidate, rankCandidates,
+    DenseDecision, V_SCALE, DMAX
+  };
+})(typeof window !== 'undefined' ? window : globalThis);
+
+/* =========================================================================
+ * 浏览器交互层（DOM 依赖；file:// 直接运行）
+ * ========================================================================= */
+if (typeof document !== 'undefined') (function () {
+  'use strict';
+  const KB = window.KB;
+
+  // ---------- 全局状态 ----------
+  const STATUS = {
+    normal:   { color: '#16a34a', bg: '#e3f5ea', label: '正常' },
+    protected:{ color: '#185fa5', bg: '#e6f1fb', label: '已适配/受保护' },
+    light:    { color: '#d9a406', bg: '#fbf2da', label: '轻度异常' },
+    moderate: { color: '#e07b1a', bg: '#fdeedd', label: '中度拥塞' },
+    critical: { color: '#dc2626', bg: '#fcebeb', label: '严重故障/攻击命中' },
+    offline:  { color: '#9aa4af', bg: '#eef0f2', label: '节点离线' }
+  };
+
+  const S = {
+    nodes: [], edges: [], adj: {},
+    tick: 0, paused: false, speed: 5,
+    seed: '20261129', rogue: false,
+    status: {}, attack: null, // {node, type, injectedTick, spread:Set}
+    history: [], health: [], timer: null,
+    includePlain: false,
+    weights: { wJ: 0.333, wC: 0.333, wE: 0.333, wD: 0.2 },
+    scored: [], decision: null,
+    sourceMode: 'demo'
+  };
+
+  const $ = id => document.getElementById(id);
+
+  // ---------- 数据来源探测：优先 127.0.0.1:8710，失败落内联 demo ----------
+  async function probeService() {
+    const base = 'http://127.0.0.1:8710';
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 1500);
+      const r = await fetch(base + '/kb/inventory', { signal: ctrl.signal });
+      clearTimeout(t);
+      if (r.ok) { S.sourceMode = 'live'; $('dataBadge').textContent = '实时接口'; $('dataBadge').className = 'badge live'; return; }
+    } catch (e) { /* 无服务 / file:// 被拦 → 演示数据 */ }
+    S.sourceMode = 'demo'; $('dataBadge').textContent = '演示数据'; $('dataBadge').className = 'badge demo';
+  }
+
+  // ---------- 拓扑构建与布局 ----------
+  function rebuildTopology(n, seed, rogue) {
+    const topo = rogue ? KB.buildRogue(seed, n) : KB.buildLayered(n, seed);
+    S.nodes = topo.nodes; S.edges = topo.edges; S.adj = {};
+    S.nodes.forEach(x => S.adj[x.id] = []);
+    S.edges.forEach(e => { S.adj[e.u].push(e.v); S.adj[e.v].push(e.u); });
+    S.status = {}; S.nodes.forEach(x => { S.status[x.id] = 'normal'; });
+    S.attack = null; S.history = []; S.health = []; S.tick = 0;
+    layoutPositions(topo);
+    refreshAttackNodeOptions();
+    renderAll();
+  }
+
+  function layoutPositions(topo) {
+    const W = 1000, H = 760;
+    const rng = KB.mulberry32(topo.seed);
+    const pos = {};
+    if (topo.rogue) {
+      const n = S.nodes.length;
+      S.nodes.forEach((x, i) => {
+        const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
+        const r = 250 + rng() * 90;
+        pos[x.id] = { x: W / 2 + Math.cos(ang) * r, y: H / 2 + Math.sin(ang) * r * 0.85 };
+      });
+    } else {
+      const cloud = S.nodes.find(x => x.layer === 'cloud');
+      if (cloud) pos[cloud.id] = { x: W / 2, y: 70 };
+      const edges = S.nodes.filter(x => x.layer === 'edge');
+      edges.forEach((x, i) => {
+        const ang = (i / edges.length) * Math.PI * 2 - Math.PI / 2;
+        const jx = (rng() - 0.5) * 36, jy = (rng() - 0.5) * 30;
+        pos[x.id] = { x: W / 2 + Math.cos(ang) * 300 + jx, y: 360 + Math.sin(ang) * 190 + jy };
+      });
+      const terms = S.nodes.filter(x => x.layer === 'terminal');
+      terms.forEach((x, i) => {
+        const ang = (i / terms.length) * Math.PI * 2 - Math.PI / 2;
+        const jx = (rng() - 0.5) * 40, jy = (rng() - 0.5) * 34;
+        pos[x.id] = { x: W / 2 + Math.cos(ang) * 420 + jx, y: 600 + Math.sin(ang) * 130 + jy };
+      });
+    }
+    S.pos = pos;
+  }
+
+  // ---------- 渲染：拓扑 SVG ----------
+  function renderTopology() {
+    const svg = $('topoSvg');
+    const pos = S.pos;
+    let html = '<svg viewBox="0 0 1000 760" xmlns="http://www.w3.org/2000/svg">';
+    // 边
+    S.edges.forEach(e => {
+      const a = pos[e.u], b = pos[e.v];
+      const st = linkStatus(e);
+      const color = STATUS[st].color;
+      const dash = e.type === 'terminal' ? '4 3' : (e.type === 'wire' ? 'none' : '7 4');
+      html += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${color}" stroke-width="${e.type === 'wire' ? 3 : 1.6}" stroke-dasharray="${dash}" opacity="0.75"/>`;
+    });
+    // 节点
+    S.nodes.forEach(x => {
+      const p = pos[x.id]; const st = S.status[x.id]; const c = STATUS[st];
+      const r = x.layer === 'cloud' ? 18 : (x.layer === 'edge' ? 11 : 7);
+      const isAttack = S.attack && S.attack.node === x.id;
+      html += `<g class="node" data-id="${x.id}" style="cursor:pointer">
+        <circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${c.bg}" stroke="${c.color}" stroke-width="${isAttack ? 3 : 1.6}"/>
+        <text x="${p.x}" y="${p.y + r + 11}" text-anchor="middle" font-size="10" fill="#606b78">${x.id}</text>
+      </g>`;
+    });
+    html += '</svg>';
+    svg.innerHTML = html;
+    svg.querySelectorAll('.node').forEach(g => {
+      g.addEventListener('click', () => {
+        $('attackNode').value = g.dataset.id;
+      });
+    });
+  }
+
+  function linkStatus(e) {
+    if (!S.attack) return 'normal';
+    const hit = S.attack.spread.has(e.u) || S.attack.spread.has(e.v);
+    if (S.attack.spread.has(e.u) && S.attack.spread.has(e.v)) return 'critical';
+    if (hit) return S.attack.type === 'dos' ? 'moderate' : 'light';
+    return 'normal';
+  }
+
+  // ---------- 元信息 / 图例 ----------
+  function renderMeta() {
+    const lc = KB.layerCounts(S.nodes.length);
+    const meshDeg = {};
+    S.nodes.forEach(x => { if (x.layer === 'edge') meshDeg[x.id] = 0; });
+    S.edges.forEach(e => {
+      if (meshDeg[e.u] != null && meshDeg[e.v] != null) { meshDeg[e.u]++; meshDeg[e.v]++; }
+    });
+    const degs = Object.values(meshDeg);
+    const avg = degs.length ? (degs.reduce((s, x) => s + x, 0) / degs.length).toFixed(2) : '-';
+    $('topoMeta').innerHTML =
+      `<span>节点 <b>${S.nodes.length}</b>（云 ${lc.cloud} / 边 ${lc.edge} / 端 ${lc.terminal}）</span>` +
+      `<span>链路 <b>${S.edges.length}</b></span>` +
+      `<span>连通 <b>${topoConnected() ? '是' : '否'}</b></span>` +
+      `<span>Mesh 平均度 <b>${avg}</b>（域 ${degs.length ? Math.min(...degs) : '-'}–${degs.length ? Math.max(...degs) : '-'}）</span>` +
+      `<span>seed <b class="mono">${S.seed}</b></span>`;
+  }
+  function topoConnected() { return KB.bfsConnected(S.nodes, S.edges); }
+
+  function renderLegend() {
+    $('legend').innerHTML = Object.keys(STATUS).map(k =>
+      `<span class="li"><span class="sw" style="background:${STATUS[k].color}"></span>${STATUS[k].label}</span>`
+    ).join('') + '<span class="hint">颜色语义待张老师确认</span>';
+  }
+
+  // ---------- 状态轮转与 tick ----------
+  function tickHealth() {
+    const n = S.nodes.length;
+    let bad = 0;
+    S.nodes.forEach(x => {
+      const st = S.status[x.id];
+      if (st === 'critical') bad += 3; else if (st === 'moderate') bad += 2;
+      else if (st === 'light') bad += 1; else if (st === 'offline') bad += 4;
+    });
+    const wave = 6 * Math.sin(S.tick / 3) + 3 * Math.cos(S.tick / 1.7);
+    return Math.max(4, Math.min(100, Math.round(100 - (bad / n) * 22 + wave)));
+  }
+
+  function stepTick() {
+    S.tick++;
+    const events = [];
+    // 普通状态随 tick 轻微抖动（确定性，不依赖全局随机）
+    S.nodes.forEach(x => {
+      const r = KB.mulberry32(KB.toSeed(S.seed) + S.tick * 1000 + x.index)();
+      if (S.status[x.id] === 'normal' && r < 0.04) { S.status[x.id] = 'light'; events.push(`${x.id} 转轻度异常`); }
+      else if (S.status[x.id] === 'light' && r > 0.93) { S.status[x.id] = 'normal'; events.push(`${x.id} 恢复正常`); }
+    });
+    // 攻击传播
+    if (S.attack) propagateAttack(events);
+    // 受保护：云节点及其上联网关保持受保护色
+    S.nodes.forEach(x => { if (x.layer === 'cloud') S.status[x.id] = 'protected'; });
+
+    const h = tickHealth(); S.health.push(h);
+    S.history.push({ tick: S.tick, events: events.slice(), health: h, attack: S.attack ? S.attack.type : null });
+    evaluateSchedule();
+    renderAll();
+  }
+
+  function propagateAttack(events) {
+    const a = S.attack;
+    const hopGap = a.type === 'ldos' ? 2 : 1; // LDoS 每 2 tick 一跳
+    if ((S.tick - a.injectedTick) % hopGap !== 0) return;
+    const frontier = [...a.spread].filter(id => S.adj[id]);
+    frontier.forEach(id => {
+      S.adj[id].forEach(nx => {
+        if (!a.spread.has(nx)) {
+          a.spread.add(nx);
+          if (a.type === 'dos' && S.nodes.find(x => x.id === nx).layer === 'terminal') {
+            S.status[nx] = 'offline'; events.push(`${nx} 被 DoS 打离线`);
+          } else if (a.type === 'tamper') {
+            S.status[nx] = S.status[nx] === 'normal' ? 'light' : 'moderate';
+            events.push(`${nx} 受篡改扩散（${S.status[nx]}）`);
+          } else {
+            S.status[nx] = 'moderate'; events.push(`${nx} 拥塞/受攻击（中度）`);
+          }
+        }
+      });
+    });
+    // 源点始终红色
+    S.status[a.node] = 'critical';
+  }
+
+  // ---------- 调度计算 ----------
+  function evaluateSchedule() {
+    const req = KB.REQUIREMENT_76;
+    const options = KB.enumerateCandidates(S.includePlain);
+    const filtered = KB.filterCandidates(options, req);
+    const feasible = filtered.filter(o => o.feasible);
+    const rejected = filtered.filter(o => !o.feasible);
+    S.filtered = filtered; S.rejected = rejected;
+    S.scored = KB.rankCandidates(feasible, S.weights, 4);
+    S.decision = new KB.DenseDecision().decide(S.scored);
+  }
+
+  // ---------- 渲染：流水线 / 候选 / 策略 ----------
+  function renderPipe() {
+    const total = S.filtered ? S.filtered.length : 0;
+    const rej = S.rejected ? S.rejected.length : 0;
+    const fea = total - rej;
+    const encCount = S.includePlain ? 10 : 9;
+    const steps = [
+      { name: '候选枚举', num: total, sub: encCount + ' 加密 × 2 路径' },
+      { name: '约束过滤', num: fea, sub: '淘汰 ' + rej },
+      { name: '打分排序', num: S.scored.length, sub: '适配层加权' },
+      { name: 'Top-N', num: Math.min(4, S.scored.length), sub: '第1–4 候选' }
+    ];
+    $('pipe').innerHTML = steps.map(s =>
+      `<div class="step"><div class="s-name">${s.name}</div><div class="s-num">${s.num}</div><div class="hint">${s.sub}</div></div>`
+    ).join('');
+  }
+
+  function renderReject() {
+    if (!S.rejected || !S.rejected.length) { $('rejectList').innerHTML = ''; return; }
+    $('rejectList').innerHTML = '<div class="reject">淘汰项：' + S.rejected.map(o =>
+      `${o.enc_name}/${o.route_key}（${o.reject_reason}，exec=${o.exec}）`).join('；') + '</div>';
+  }
+
+  function renderCandidates() {
+    const box = $('candList');
+    box.innerHTML = S.scored.map((s, i) => {
+      const c = s.candidate;
+      const win = S.decision && S.decision.winner.item === s;
+      const detail = `
+        <table>
+          <tr><th>动作集合</th><td class="mono">${s.aSet.join('，')}</td></tr>
+          <tr><th>状态向量（当前）</th><td class="mono">${s.vec.join(' / ')}</td></tr>
+          <tr><th>历史基线向量</th><td class="mono">${s.baselineVec.join(' / ')}</td></tr>
+          <tr><th>Jaccard 相似度</th><td class="mono">${s.jaccard.toFixed(4)}（交集/并集，动作集合）</td></tr>
+          <tr><th>余弦相似度</th><td class="mono">${s.cosine.toFixed(4)}（归一化向量点积 / 模长积）</td></tr>
+          <tr><th>欧式距离 / 相似度</th><td class="mono">d=${s.euclid.toFixed(4)}，sE=1/(1+d)=${s.euclidSim.toFixed(4)}</td></tr>
+          <tr><th>差分项 Δ</th><td class="mono">${s.delta.toFixed(4)}（d / Dmax，Dmax=${KB.DMAX.toFixed(4)}）</td></tr>
+          <tr><th>归一化权重</th><td class="mono">wJ=${s.weights.wJ.toFixed(3)}，wC=${s.weights.wC.toFixed(3)}，wE=${s.weights.wE.toFixed(3)}，wD=${s.weights.wD.toFixed(3)}</td></tr>
+          <tr><th>分项出处</th><td>exec=${c.exec}s，trans=${c.trans}s，误差=${c.error}，安全等级=${c.sec}</td></tr>
+        </table>`;
+      return `<div class="cand ${win ? 'win' : ''}" data-i="${i}">
+        <div class="c-head" onclick="this.parentNode.classList.toggle('open')">
+          <span class="rank">${i + 1}</span>
+          <span class="c-title">${c.enc_name} · ${c.route}（路由${c.rno}）</span>
+          <span class="c-score">${s.score.toFixed(4)}</span>
+        </div>
+        <div class="c-body">${detail}
+          <div class="hint">三项分项：J=${s.jaccard.toFixed(4)}，余弦=${s.cosine.toFixed(4)}，欧式相似度=${s.euclidSim.toFixed(4)}；差分项 Δ=${s.delta.toFixed(4)}</div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderMatched() {
+    const map = {
+      tamper: '匹配策略：切换高安全等级加密（enc-2/5/7）+ 完整性校验 + 隔离受篡改链路',
+      dos: '匹配策略：链路限流 + 路由迁移到冗余 Mesh 路径 + DoS 检测阈值上调',
+      ldos: '匹配策略：慢速链路异常检测 + 瓶颈链路扩容 + 长周期流量基线比对',
+      congestion: '匹配策略：负载均衡 + 旁路分流 + 末端树挂接路由器再平衡'
+    };
+    let html = '';
+    if (S.attack) {
+      const affected = S.edges.filter(e => S.attack.spread.has(e.u) || S.attack.spread.has(e.v));
+      const linkTxt = affected.length ? affected.map(e => `${e.u}–${e.v}`).slice(0, 12).join('，') + (affected.length > 12 ? ' 等' + affected.length + ' 条' : '') : '无';
+      html = `<b>当前匹配策略：</b>${map[S.attack.type]}` +
+        `<div class="hint" style="margin-top:4px">受影响链路（${affected.length}）：<span class="mono">${linkTxt}</span></div>`;
+    } else {
+      html = '<b>当前匹配策略：</b>当前无注入事件；默认匹配基线方案 enc-6 / 路由3（样本 76 历史固化方案，仅对比基线，不可当可执行候选）';
+    }
+    $('matchedStrategy').innerHTML = html;
+  }
+
+  // ---------- 时间轴 ----------
+  function renderTimeline() {
+    const box = $('timeline');
+    const items = S.history.slice(-30).reverse();
+    box.innerHTML = items.map(h => {
+      const open = h.tick === S.tick;
+      const ev = h.events.length ? h.events.join('；') : '状态例行刷新';
+      return `<div class="tick-item ${open ? 'current open' : ''}" data-t="${h.tick}">
+        <div class="t-head" onclick="this.parentNode.classList.toggle('open')">
+          <span>tick ${h.tick}${h.attack ? ' · 攻击扩散' : ''}</span>
+          <span class="muted">状态值 ${h.health}</span>
+        </div>
+        <div class="t-body"><ul><li>${ev}</li></ul></div>
+      </div>`;
+    }).join('') || '<div class="hint">等待 tick 推进…</div>';
+    $('tickLabel').textContent = 'tick ' + S.tick;
+  }
+
+  // ---------- 波动曲线 ----------
+  function renderWave() {
+    const cv = $('waveCanvas'); const ctx = cv.getContext('2d');
+    const w = cv.width = cv.clientWidth * devicePixelRatio;
+    const h = cv.height = cv.clientHeight * devicePixelRatio;
+    ctx.clearRect(0, 0, w, h);
+    const data = S.health;
+    if (!data.length) { ctx.fillStyle = '#9aa4af'; ctx.font = (12 * devicePixelRatio) + 'px sans-serif'; ctx.fillText('等待数据…', 10, h / 2); return; }
+    const pad = 14 * devicePixelRatio;
+    const x = i => pad + (i / Math.max(1, data.length - 1)) * (w - pad * 2);
+    const y = v => h - pad - (v / 100) * (h - pad * 2);
+    // 网格
+    ctx.strokeStyle = '#eef0f2'; ctx.lineWidth = 1;
+    for (let g = 0; g <= 4; g++) { ctx.beginPath(); ctx.moveTo(pad, y(g * 25)); ctx.lineTo(w - pad, y(g * 25)); ctx.stroke(); }
+    // 折线
+    ctx.strokeStyle = '#185fa5'; ctx.lineWidth = 2 * devicePixelRatio; ctx.beginPath();
+    data.forEach((v, i) => { i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v)); });
+    ctx.stroke();
+    // 填充
+    ctx.lineTo(x(data.length - 1), h - pad); ctx.lineTo(x(0), h - pad); ctx.closePath();
+    ctx.fillStyle = 'rgba(24,95,165,0.10)'; ctx.fill();
+    // 攻击注入点
+    if (S.attack) {
+      const ix = x(S.attack.injectedTick);
+      ctx.strokeStyle = '#dc2626'; ctx.lineWidth = 2 * devicePixelRatio; ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(ix, pad); ctx.lineTo(ix, h - pad); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#dc2626'; ctx.font = (11 * devicePixelRatio) + 'px sans-serif';
+      ctx.fillText('攻击注入 tick ' + S.attack.injectedTick, ix + 6, pad + 12);
+    }
+  }
+
+  // ---------- 最终决策 ----------
+  function renderDecision() {
+    if (!S.decision) return;
+    const w = S.decision.winner.item.candidate;
+    $('decisionBox').innerHTML =
+      `<span class="d-winner">→ 选用：${w.enc_name} · ${w.route}（路由${w.rno}）</span>` +
+      `<span class="muted mono">适配层加权评分 ${S.decision.winner.item.score.toFixed(4)}</span>` +
+      `<span class="placeholder-tag">solver = placeholder（DenseDecision）</span>`;
+    $('decisionKv').innerHTML = S.decision.props.map(p =>
+      `<span>${p.item.candidate.enc_name}/${p.item.candidate.route_key}：合成占比 ${(p.prop * 100).toFixed(1)}%</span>`).join('');
+  }
+
+  function renderAll() {
+    renderTopology(); renderMeta(); renderPipe(); renderReject();
+    renderCandidates(); renderMatched(); renderTimeline(); renderWave(); renderDecision();
+  }
+
+  // ---------- 攻击 ----------
+  function refreshAttackNodeOptions() {
+    const sel = $('attackNode');
+    sel.innerHTML = S.nodes.map(x => `<option value="${x.id}">${x.id}（${x.layer}）</option>`).join('');
+  }
+
+  function launchAttack() {
+    const node = $('attackNode').value;
+    const type = $('attackType').value;
+    if (!node) return;
+    S.attack = { node, type, injectedTick: S.tick, spread: new Set([node]) };
+    S.status[node] = 'critical';
+    stepTick();
+  }
+  function clearAttack() {
+    S.attack = null;
+    S.nodes.forEach(x => { S.status[x.id] = 'normal'; });
+    stepTick();
+  }
+
+  // ---------- 播放控制 ----------
+  function loop() { if (!S.paused) { stepTick(); } }
+  function startTimer() {
+    clearInterval(S.timer);
+    S.timer = setInterval(loop, 1100 - S.speed * 100);
+  }
+
+  // ---------- 事件绑定 ----------
+  function bind() {
+    $('scaleSeg').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      $('scaleSeg').querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      S.rogue = false;
+      const n = +b.dataset.n; rebuildTopology(n, S.seed, false);
+    }));
+    $('applyCustom').addEventListener('click', () => {
+      let n = parseInt($('customN').value, 10);
+      if (isNaN(n)) return;
+      n = Math.max(3, Math.min(300, n)); $('customN').value = n;
+      $('scaleSeg').querySelectorAll('button').forEach(x => x.classList.remove('active'));
+      S.rogue = false;
+      rebuildTopology(n, S.seed, false);
+    });
+    $('plainToggle').addEventListener('change', () => {
+      S.includePlain = $('plainToggle').checked;
+      evaluateSchedule(); renderPipe(); renderReject(); renderCandidates(); renderDecision();
+    });
+    $('rogueBtn').addEventListener('click', () => {
+      S.seed = $('seedInput').value.trim() || String(Date.now() % 100000);
+      $('seedInput').value = S.seed;
+      S.rogue = true;
+      rebuildTopology(currentScaleN(), S.seed, true);
+    });
+    $('seedInput').addEventListener('change', () => {
+      S.seed = $('seedInput').value.trim() || '20261129';
+      rebuildTopology(currentScaleN(), S.seed, S.rogue);
+    });
+    $('playBtn').addEventListener('click', () => {
+      S.paused = !S.paused; $('playBtn').textContent = S.paused ? '继续' : '暂停';
+    });
+    $('stepBtn').addEventListener('click', () => { S.paused = true; $('playBtn').textContent = '继续'; stepTick(); });
+    $('speedRange').addEventListener('input', e => { S.speed = +e.target.value; startTimer(); });
+    $('attackBtn').addEventListener('click', launchAttack);
+    $('clearAttack').addEventListener('click', clearAttack);
+    ['wJ', 'wC', 'wE', 'wD'].forEach(id => $(id).addEventListener('input', () => {
+      S.weights = { wJ: +$('wJ').value, wC: +$('wC').value, wE: +$('wE').value, wD: +$('wD').value };
+      evaluateSchedule(); renderCandidates(); renderDecision();
+    }));
+    window.addEventListener('resize', renderWave);
+  }
+  function currentScaleN() {
+    const active = $('scaleSeg').querySelector('button.active');
+    return active ? +active.dataset.n : S.nodes.length;
+  }
+
+  // ---------- 启动 ----------
+  (async function init() {
+    renderLegend();
+    await probeService();
+    rebuildTopology(50, S.seed, false);
+    bind();
+    startTimer();
+  })();
+})();
+</script>
+</body>
+</html>

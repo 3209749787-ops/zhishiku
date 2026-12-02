@@ -1,0 +1,1001 @@
+{
+  "ok": true,
+  "mode": "solve",
+  "replay": false,
+  "scenario_id": "demo-ieee33-50",
+  "requirement": {
+    "sample_id": 76,
+    "data_type": 2,
+    "max_delay_s": 1.154,
+    "max_error_rate": 0.067,
+    "min_security_level": 1,
+    "sensitivity": 0.75
+  },
+  "candidates_total": 18,
+  "candidates": [
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 1,
+      "encryption_name": "算法1",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.169828,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:1",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:1"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.00205,
+        "error": 0.0,
+        "security": 0.2
+      },
+      "objective_value": 0.20205,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 2,
+      "encryption_name": "算法2",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.328448,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:2",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:2"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.00715,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.00715,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 3,
+      "encryption_name": "算法3",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.378262,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:3",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:3"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.008752,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.108752,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 4,
+      "encryption_name": "算法4",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.273172,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:4",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:4"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.005373,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.105373,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 5,
+      "encryption_name": "算法5",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.106071,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:5",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:5"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.0,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.0,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 6,
+      "encryption_name": "算法6",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.115772,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:6",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:6"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.000312,
+        "error": 0.0,
+        "security": 0.2
+      },
+      "objective_value": 0.200312,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 7,
+      "encryption_name": "算法7",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.135085,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:7",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:7"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.000933,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.000933,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 8,
+      "encryption_name": "算法8",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 7.880976,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:8",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:8"
+      },
+      "missing_sources": [],
+      "feasible": false,
+      "reject_reason": "delay_exceeded",
+      "reject_reasons": [
+        "delay_exceeded"
+      ],
+      "score_breakdown": {
+        "delay": 0.25,
+        "error": 0.0,
+        "security": 0.2
+      },
+      "objective_value": 0.45,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 9,
+      "encryption_name": "算法9",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.477982,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:9",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:9"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.011959,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.111959,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 1,
+      "encryption_name": "算法1",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.169828,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:1",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:1"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.25205,
+        "error": 0.0,
+        "security": 0.2
+      },
+      "objective_value": 0.45205,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 2,
+      "encryption_name": "算法2",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.328448,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:2",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:2"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.25715,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.25715,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 3,
+      "encryption_name": "算法3",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.378262,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:3",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:3"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.258752,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.358752,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 4,
+      "encryption_name": "算法4",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.273172,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:4",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:4"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.255373,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.355373,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 5,
+      "encryption_name": "算法5",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.106071,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:5",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:5"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.25,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.25,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 6,
+      "encryption_name": "算法6",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.115772,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:6",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:6"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.250312,
+        "error": 0.0,
+        "security": 0.2
+      },
+      "objective_value": 0.450312,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 7,
+      "encryption_name": "算法7",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.135085,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:7",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:7"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.250933,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.250933,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 8,
+      "encryption_name": "算法8",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 7.880976,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:8",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:8"
+      },
+      "missing_sources": [],
+      "feasible": false,
+      "reject_reason": "delay_exceeded",
+      "reject_reasons": [
+        "delay_exceeded"
+      ],
+      "score_breakdown": {
+        "delay": 0.5,
+        "error": 0.0,
+        "security": 0.2
+      },
+      "objective_value": 0.7,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 9,
+      "encryption_name": "算法9",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.477982,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:9",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:9"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.261959,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.361959,
+      "reference_objective_value": null
+    }
+  ],
+  "top_n": [
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 5,
+      "encryption_name": "算法5",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.106071,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:5",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:5"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.0,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.0,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 7,
+      "encryption_name": "算法7",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.135085,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:7",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:7"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.000933,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.000933,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 2,
+      "encryption_name": "算法2",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.328448,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:2",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:2"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.00715,
+        "error": 0.0,
+        "security": 0.0
+      },
+      "objective_value": 0.00715,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 4,
+      "encryption_name": "算法4",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.273172,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:4",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:4"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.005373,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.105373,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 3,
+      "encryption_name": "算法3",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.378262,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:3",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:3"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.008752,
+        "error": 0.0,
+        "security": 0.1
+      },
+      "objective_value": 0.108752,
+      "reference_objective_value": null
+    }
+  ],
+  "best": {
+    "route": "a->b",
+    "route_algorithm_number": 1,
+    "node_sequence": [
+      "a",
+      "b"
+    ],
+    "encryption_no": 5,
+    "encryption_name": "算法5",
+    "security_level": 3,
+    "security_margin": 2,
+    "execution_delay_s": 0.106071,
+    "transmission_delay_s": 0.01647572,
+    "error_rate": 0.045872,
+    "error_source": "error_combination:detector=2,recovery=3",
+    "sources": {
+      "execution_delay_s": "encryption:5",
+      "transmission_delay_s": "route_profile:r1/t2",
+      "error_rate": "error_combination:d2/r3",
+      "security_level": "encryption:5"
+    },
+    "missing_sources": [],
+    "feasible": true,
+    "reject_reason": null,
+    "reject_reasons": [],
+    "score_breakdown": {
+      "delay": 0.0,
+      "error": 0.0,
+      "security": 0.0
+    },
+    "objective_value": 0.0,
+    "reference_objective_value": null
+  },
+  "trace": [
+    {
+      "step": 1,
+      "name": "输入解析",
+      "status": "ok",
+      "detail": {
+        "scenario_id": "demo-ieee33-50",
+        "topology_version": "tv-demo-50-001",
+        "mode_policy": "auto",
+        "deviation_threshold": 0.2,
+        "include_plain_encryption": false,
+        "requirement": {
+          "sample_id": 76,
+          "data_type": 2,
+          "max_delay_s": 1.154,
+          "max_error_rate": 0.067,
+          "min_security_level": 1,
+          "sensitivity": 0.75
+        },
+        "replay_miss_reason": "no_solved_baseline"
+      }
+    },
+    {
+      "step": 2,
+      "name": "候选枚举",
+      "status": "ok",
+      "detail": {
+        "encryption_count": 9,
+        "route_count": 0,
+        "combos": 18
+      }
+    },
+    {
+      "step": 3,
+      "name": "约束过滤",
+      "status": "ok",
+      "detail": {
+        "total": 18,
+        "rejected": [
+          {
+            "route": "a->b",
+            "encryption_no": 8,
+            "reason": "delay_exceeded",
+            "value": 7.880976,
+            "limit": 1.154
+          },
+          {
+            "route": "a->c->b",
+            "encryption_no": 8,
+            "reason": "delay_exceeded",
+            "value": 7.880976,
+            "limit": 1.154
+          }
+        ],
+        "feasible": 16
+      }
+    },
+    {
+      "step": 4,
+      "name": "目标打分",
+      "status": "ok",
+      "detail": {
+        "weighted": {
+          "delay": 0.5,
+          "error": 0.3,
+          "security": 0.2
+        }
+      }
+    },
+    {
+      "step": 5,
+      "name": "Top-N 排序",
+      "status": "ok",
+      "detail": {
+        "feasible": 16,
+        "top_n": 5
+      }
+    },
+    {
+      "step": 6,
+      "name": "历史对比",
+      "status": "ok",
+      "detail": {
+        "winner": "new",
+        "confidence": "medium"
+      }
+    },
+    {
+      "step": 7,
+      "name": "输出与落库",
+      "status": "ok",
+      "detail": {
+        "execution_allowed": false
+      }
+    }
+  ],
+  "comparison": {
+    "baseline_history": {
+      "record_id": "excel:调度结果:A3:R3#sample76",
+      "sample_id": 76,
+      "routes": "a->b",
+      "encryption_no": 6,
+      "execution_delay_s": null,
+      "transmission_delay_s": 0.02900706,
+      "error_rate": 0.045872,
+      "security_level": null,
+      "reference_objective_value": 1.0518597832421928,
+      "objective_value": null
+    },
+    "deltas": [
+      {
+        "dimension": "transmission_delay_s",
+        "new": 0.01647572,
+        "old": 0.02900706,
+        "delta": -0.012531,
+        "better": "new",
+        "reason": "新方案更优",
+        "caveat": "同源 route_profile 传输时延；历史无 execution 出处，不做执行时延对比"
+      },
+      {
+        "dimension": "execution_delay_s",
+        "new": 0.106071,
+        "old": null,
+        "delta": null,
+        "better": "tie",
+        "reason": "一侧无同源数值，不判定优劣",
+        "caveat": "历史 strategy_record 未记录加密执行时延，缺项不判定"
+      },
+      {
+        "dimension": "error_rate",
+        "new": 0.045872,
+        "old": 0.045872,
+        "delta": 0.0,
+        "better": "tie",
+        "reason": "两者持平",
+        "caveat": "同源 error_combination 联合误差率"
+      },
+      {
+        "dimension": "security_level",
+        "new": 3,
+        "old": null,
+        "delta": null,
+        "better": "tie",
+        "reason": "一侧无同源数值，不判定优劣",
+        "caveat": "同源加密安全等级，越高越优"
+      }
+    ],
+    "winner": "new",
+    "reason": "可比维度 1 项优于历史，0 项落后",
+    "confidence": "medium",
+    "caveat": "历史调度结果 M/Q 列为 #REF!、约束满足 unknown，仅作对比参考；缺项维度：execution_delay_s、security_level；reference_objective_value 为既有目标函数值，不与适配层评分比较"
+  },
+  "null_fields": [
+    {
+      "field": "combined_delay_s",
+      "reason": "execution 与 transmission 非同源，不加总"
+    },
+    {
+      "field": "reference_objective_value",
+      "reason": "适配层不计算既有目标函数；该字段仅历史对比，新方案保持 null"
+    }
+  ],
+  "timing_ms": {
+    "enumerate": 0.1849,
+    "filter": 0.0519,
+    "score": 0.2017,
+    "total": 0.6958,
+    "cold_total": 0.6958,
+    "speedup": 1.0
+  },
+  "solver": "placeholder",
+  "cache": {
+    "hit": true,
+    "key": "0f054a1a122962c3",
+    "topology_version": "tv-demo-50-001"
+  },
+  "execution_allowed": false
+}

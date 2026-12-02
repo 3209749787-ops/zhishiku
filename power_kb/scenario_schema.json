@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:power-kb:scenario-schema:1.0.0",
+  "title": "综合调度场景输入三件套",
+  "description": "知识库场景输入 = 拓扑邻接矩阵 + 历史数据（部分，接 decisions/history_events）+ 实时运行状态快照。拓扑部分仅属 synthetic 场景层。",
+  "type": "object",
+  "required": ["topology", "history_data", "realtime_state"],
+  "additionalProperties": false,
+  "properties": {
+    "scenario_id": { "type": "string", "minLength": 1 },
+    "topology_version": { "type": "string", "minLength": 1 },
+    "topology": {
+      "type": "object",
+      "required": ["n_nodes", "layer_counts", "nodes", "edges", "adjacency_matrix"],
+      "additionalProperties": true,
+      "properties": {
+        "n_nodes": { "type": "integer", "minimum": 2, "maximum": 300 },
+        "layer_counts": {
+          "type": "object",
+          "required": ["cloud", "edge", "terminal"],
+          "additionalProperties": false,
+          "properties": {
+            "cloud": { "type": "integer", "minimum": 1 },
+            "edge": { "type": "integer", "minimum": 1 },
+            "terminal": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "nodes": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["node_id", "node_type"],
+            "additionalProperties": false,
+            "properties": {
+              "node_id": { "type": "string", "minLength": 1 },
+              "node_type": { "type": "string", "enum": ["cloud", "edge", "terminal"] },
+              "layer": { "type": "string", "enum": ["cloud", "edge", "terminal"] },
+              "index": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["u", "v", "link_type", "bandwidth", "base_delay_ms"],
+            "additionalProperties": false,
+            "properties": {
+              "u": { "type": "string", "minLength": 1 },
+              "v": { "type": "string", "minLength": 1 },
+              "link_type": { "type": "string", "enum": ["wire", "mesh", "terminal"] },
+              "bandwidth": { "type": "integer", "minimum": 0 },
+              "base_delay_ms": { "type": "number", "minimum": 0 }
+            }
+          }
+        },
+        "adjacency_matrix": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "integer", "enum": [0, 1] }
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "mesh_avg_degree": { "type": "number", "minimum": 0 },
+            "mesh_min_degree": { "type": "integer", "minimum": 0 },
+            "mesh_max_degree": { "type": "integer", "minimum": 0 },
+            "redundant_links": { "type": "integer", "minimum": 1 },
+            "connected": { "type": "boolean" }
+          }
+        }
+      }
+    },
+    "history_data": {
+      "type": "object",
+      "description": "部分历史数据；decisions 为已固化历史调度方案（对比基线，不可当可执行候选），history_events 为历史事件时序。",
+      "required": ["decisions"],
+      "additionalProperties": false,
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["record_id", "requirement_id", "routes", "encryption_no",
+                         "execution_delay_s", "transmission_delay_s", "error_rate",
+                         "objective_value", "scenario_id", "topology_version", "source_kind"],
+            "additionalProperties": false,
+            "properties": {
+              "record_id": { "type": "string", "minLength": 1 },
+              "requirement_id": { "type": "integer", "minimum": 0 },
+              "routes": { "type": "string", "minLength": 1 },
+              "node_sequence": { "type": "array", "items": { "type": "string" } },
+              "encryption_no": { "type": "integer" },
+              "execution_delay_s": { "type": "number", "minimum": 0 },
+              "transmission_delay_s": { "type": "number", "minimum": 0 },
+              "error_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+              "objective_value": { "type": ["number", "null"] },
+              "scenario_id": { "type": "string", "minLength": 1 },
+              "topology_version": { "type": "string", "minLength": 1 },
+              "source_kind": { "type": "string", "enum": ["excel", "synthetic"] },
+              "constraint_status": { "type": "string", "enum": ["satisfied", "not_satisfied", "unknown"] },
+              "reference_objective_value": { "type": ["number", "null"] },
+              "importance_score": { "type": ["number", "null"] }
+            }
+          }
+        },
+        "history_events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["event_id", "observed_at", "event_type"],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    "realtime_state": {
+      "type": "object",
+      "description": "当下运行状态时序快照：各节点负载、链路时延、链路误码等；为实时观测值，不是历史推导。",
+      "required": ["snapshot_at", "node_loads", "link_delays", "link_errors"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshot_at": { "type": "string", "minLength": 1 },
+        "node_loads": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "link_delays": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        },
+        "link_errors": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    }
+  }
+}
