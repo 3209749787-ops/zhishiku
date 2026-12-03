@@ -42,7 +42,7 @@ VENDOR_DIR = BASE / "libs"                         # 项目内依赖目录（随
 RUNTIME_FILE = BASE / ".kb_runtime.json"           # 单实例登记：pid / port
 DEFAULT_PORT = 8710
 DEFAULT_PAGE = "调度可视化.html"
-REQUIRED_DEPS = ("openpyxl", "jsonschema")
+REQUIRED_DEPS = ("openpyxl", "jsonschema", "numpy", "pulp")
 SERVICE_TAG = "power_kb.docking"
 
 

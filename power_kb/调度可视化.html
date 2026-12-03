@@ -3190,19 +3190,49 @@
       requirement: requirement,
       path_candidates: collectRoutes()
     };
-    fetch('http://127.0.0.1:8710/kb/schedule', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      body: JSON.stringify(body)
-    }).then(function (r) { return r.json(); })
-      .then(function (json) { renderDualCompare(json && json.data ? json.data : json); })
-      .catch(function () {
-        els.dualCmpBody.innerHTML =
-          '<span class="muted">后端未启动（127.0.0.1:8710）。请双击「启动知识库.bat」启动服务后再刷新对比。</span>';
-        if (els.bbSolver) { els.bbSolver.textContent = '求解器：未接入（后端未启动）'; els.bbSolver.classList.add('placeholder'); }
-        if (els.bestBannerBody) els.bestBannerBody.innerHTML =
-          '<span class="muted">后端未启动，无法获取综合调度对比结果。请启动知识库服务后点击「刷新对比」。</span>';
-      });
+    // 自动重试：双击 bat 后服务启动需要数秒，若首次请求时服务尚未就绪或
+    // 王博结果尚未装配完成，会自动重试，直到拿到真实对比结果为止。
+    const maxRetries = 20;
+    let attempt = 0;
+    const doFetch = function () {
+      fetch('http://127.0.0.1:8710/kb/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(body)
+      }).then(function (r) { return r.json(); })
+        .then(function (json) {
+          const data = json && json.data ? json.data : json;
+          // 已返回真实对比结果（含 solution_comparison 或 dual_comparison 的判定）→ 正常渲染
+          if (data && (data.solution_comparison || data.dual_comparison)) {
+            renderDualCompare(data);
+            return;
+          }
+          // 返回了数据但没有对比结果（王博尚未就绪）→ 若还有重试次数则稍后重试
+          if (attempt < maxRetries) {
+            attempt++;
+            els.dualCmpBody.innerHTML =
+              '<span class="muted">后端已响应，但综合调度对比结果尚未就绪，正在重试（' + attempt + '/' + maxRetries + '）…</span>';
+            setTimeout(doFetch, 800);
+            return;
+          }
+          renderDualCompare(data);
+        })
+        .catch(function () {
+          if (attempt < maxRetries) {
+            attempt++;
+            els.dualCmpBody.innerHTML =
+              '<span class="muted">后端服务尚未就绪，正在重试（' + attempt + '/' + maxRetries + '）…请保持「启动知识库.bat」窗口开启。</span>';
+            setTimeout(doFetch, 800);
+            return;
+          }
+          els.dualCmpBody.innerHTML =
+            '<span class="muted">后端未启动（127.0.0.1:8710）。请双击「启动知识库.bat」启动服务后再刷新对比。</span>';
+          if (els.bbSolver) { els.bbSolver.textContent = '求解器：未接入（后端未启动）'; els.bbSolver.classList.add('placeholder'); }
+          if (els.bestBannerBody) els.bestBannerBody.innerHTML =
+            '<span class="muted">后端未启动，无法获取综合调度对比结果。请启动知识库服务后点击「刷新对比」。</span>';
+        });
+    };
+    doFetch();
   }
 
   /** 回填样本76默认值到输入表单。 */

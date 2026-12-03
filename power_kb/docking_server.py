@@ -109,12 +109,15 @@ def build_gateway(demo_candidate: bool = False) -> Tuple[DockingGateway, int]:
     except Exception:  # noqa: BLE001 - 反馈层可选，装配失败不阻断
         gw.feedback = None
     # 接入王博综合调度算法：绑定真实 ExternalDispatcher（替换占位求解器）。
-    # 绑定失败（缺 pulp 等）时保持 placeholder，由 _solver_label 如实降级。
+    # 绑定失败（缺 pulp/numpy 等）时保持 placeholder，由 _solver_label 如实降级。
     try:
         from .wang_dispatcher import WangDispatcher
         gw.external_dispatcher = WangDispatcher(quiet=True)
-    except Exception:  # noqa: BLE001 - 外部算法依赖缺失时回退占位，不阻断装配
+    except Exception as e:  # noqa: BLE001 - 外部算法依赖缺失时回退占位，不阻断装配
         gw.external_dispatcher = None
+        import sys as _sys
+        print(f"[王博] 绑定综合调度算法失败：{type(e).__name__}: {e}", file=_sys.stderr, flush=True)
+        print("[王博] 将回退为占位求解器；请在 启动知识库.bat 窗口查看上方缺失依赖提示。", file=_sys.stderr, flush=True)
     gw.source_paths = {name: str(p) for name, p in
                        (("副本输入数据.xlsx", imp.input_path),
                         ("综合调度_算法量化指标汇总.xlsx", imp.algo_path)) if p is not None}
