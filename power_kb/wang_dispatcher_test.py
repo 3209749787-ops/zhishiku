@@ -175,10 +175,19 @@ def main() -> None:
     sc = resp_wang.get("solution_comparison")
     check("solution_comparison 存在（接入真实算法时）", sc is not None)
     if sc:
-        check("比较维度含 3 个统一口径物理量",
+        check("比较维度含 3 个胜负判定维度 + 2 个分项维度",
               {d["dimension"] for d in sc["deltas"]} ==
-              {"total_delay_s", "error_rate", "security_level"},
+              {"total_delay_s", "error_rate", "security_level",
+               "execution_delay_s", "transmission_delay_s"},
               f"dims={[d['dimension'] for d in sc['deltas']]}")
+        check("分项维度标记 is_component=True（不独立判定）",
+              all(d["is_component"] is True for d in sc["deltas"]
+                  if d["dimension"] in ("execution_delay_s", "transmission_delay_s")),
+              f"dims={[(d['dimension'], d.get('is_component')) for d in sc['deltas']]}")
+        check("胜负判定维度标记 is_component=False",
+              all(d["is_component"] is False for d in sc["deltas"]
+                  if d["dimension"] in ("total_delay_s", "error_rate", "security_level")),
+              f"dims={[(d['dimension'], d.get('is_component')) for d in sc['deltas']]}")
         check("安全等级维度统一方向参与判定（越小越安全）",
               any(d["dimension"] == "security_level"
                   for d in sc["deltas"]),

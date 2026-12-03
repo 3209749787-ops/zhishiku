@@ -1,0 +1,2025 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>电力智能防护网络 · 知识库交互台</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --line:#e5e7eb; --line2:#d1d5db;
+    --text:#1f2937; --muted:#6b7280; --hint:#9ca3af;
+    --blue:#185fa5; --blue-bg:#e6f1fb;
+    --green:#0f6e56; --green-bg:#e1f5ee;
+    --amber:#854f0b; --amber-bg:#faeeda;
+    --red:#a32d2d; --red-bg:#fcebeb;
+    --gray-bg:#f1efe8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.6}
+  .topbar{background:var(--card);border-bottom:1px solid var(--line);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+  .topbar h1{font-size:16px;font-weight:600}
+  .topbar .sub{font-size:12px;color:var(--muted);margin-top:2px}
+  .status{display:flex;align-items:center;gap:8px;font-size:13px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--hint)}
+  .dot.ok{background:#16a34a}
+  .dot.err{background:#dc2626}
+  .container{max-width:1080px;margin:0 auto;padding:20px 24px 60px}
+  .tabs{display:flex;gap:8px;border-bottom:1px solid var(--line);margin-bottom:20px}
+  .tab{padding:10px 18px;cursor:pointer;border:none;background:none;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;font-weight:500}
+  .tab.active{color:var(--blue);border-bottom-color:var(--blue)}
+  .pane{display:none}
+  .pane.active{display:block}
+  .grid{display:grid;gap:16px}
+  .cols2{grid-template-columns:1fr 1fr}
+  .cols3{grid-template-columns:repeat(3,1fr)}
+  .cols4{grid-template-columns:repeat(4,1fr)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .card h3{font-size:14px;font-weight:600;margin-bottom:12px}
+  .card h3 .tag{font-size:11px;font-weight:500;padding:2px 8px;border-radius:10px;margin-left:8px;vertical-align:middle}
+  .stat-num{font-size:28px;font-weight:600;line-height:1.2}
+  .stat-label{font-size:12px;color:var(--muted)}
+  .badge{display:inline-block;font-size:12px;padding:2px 10px;border-radius:10px;font-weight:500}
+  .b-ready{background:var(--green-bg);color:var(--green)}
+  .b-partial{background:var(--amber-bg);color:var(--amber)}
+  .b-insuff{background:var(--gray-bg);color:var(--muted)}
+  .b-proposed{background:var(--amber-bg);color:var(--amber)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500;font-size:12px;background:#fafafa}
+  td.mono, .mono{font-family:"SF Mono",Consolas,monospace;font-size:12.5px}
+  .kv{display:flex;flex-wrap:wrap;gap:8px}
+  .kv-item{background:#fafafa;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+  .kv-item b{color:var(--muted);font-weight:500;margin-right:6px}
+  .muted{color:var(--muted)}
+  .hint{color:var(--hint);font-size:12px}
+  .null{color:var(--hint);font-style:italic}
+  .warn{background:var(--amber-bg);color:var(--amber);border-radius:8px;padding:8px 12px;font-size:13px}
+  .okbox{background:var(--green-bg);color:var(--green);border-radius:8px;padding:8px 12px;font-size:13px}
+  input,select{width:100%;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font-size:14px;outline:none}
+  input:focus,select:focus{border-color:var(--blue)}
+  button.btn{background:var(--blue);color:#fff;border:none;padding:9px 20px;border-radius:8px;font-size:14px;cursor:pointer;font-weight:500}
+  button.btn:hover{opacity:.92}
+  button.btn:disabled{opacity:.5;cursor:not-allowed}
+  .form-row{display:flex;gap:10px;align-items:flex-end}
+  .form-row>div{flex:1}
+  .form-row label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .empty{padding:30px;text-align:center;color:var(--hint)}
+  .source-ref{font-size:11px;color:var(--hint);font-family:"SF Mono",Consolas,monospace;margin-top:4px}
+  .exec-flag{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+  .lock{width:14px;height:14px}
+  .section{margin-bottom:18px}
+  .section-title{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px}
+  pre.code{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:14px;font-size:12px;overflow-x:auto;font-family:"SF Mono",Consolas,monospace}
+
+  /* 模式分段开关 */
+  .seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+  .seg button{border:none;background:var(--card);padding:6px 14px;font-size:13px;cursor:pointer;color:var(--muted)}
+  .seg button.active{background:var(--blue);color:#fff;font-weight:500}
+  .demo-flag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;background:var(--amber-bg);color:var(--amber);margin-left:8px}
+
+  /* 求解表单栅格 */
+  .form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+  .form-grid label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .form-grid input,.form-grid select{width:100%;padding:8px 10px;border:1px solid var(--line2);border-radius:8px;font-size:14px;outline:none}
+  @media(max-width:860px){.form-grid{grid-template-columns:repeat(2,1fr)}}
+
+  /* 最优方案与指标卡 */
+  .best-card{border-left:4px solid var(--green)}
+  .best-card .obj{font-size:24px;font-weight:600;color:var(--green)}
+  .timing-num{font-size:22px;font-weight:600}
+  .timing-label{font-size:12px;color:var(--muted)}
+  .chip-ok{background:var(--green-bg);color:var(--green)}
+  .chip-no{background:var(--red-bg);color:var(--red)}
+  .chip-warn{background:var(--amber-bg);color:var(--amber)}
+
+  /* 历史对比标记 */
+  .better-new{color:var(--green);font-weight:600}
+  .better-old{color:var(--red);font-weight:600}
+  .better-tie{color:var(--muted)}
+
+  /* 推荐过程时间轴 */
+  .timeline{border-left:2px solid var(--line2);margin-left:8px;padding-left:0}
+  .trace-step{position:relative;margin-bottom:10px}
+  .trace-step::before{content:"";position:absolute;left:-7px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--card);border:2px solid var(--blue)}
+  .trace-step.status-error::before{border-color:var(--red);background:var(--red-bg)}
+  .trace-step summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+  .trace-step summary:hover{border-color:var(--blue)}
+  .trace-step[open] summary{border-color:var(--blue);border-bottom-left-radius:0;border-bottom-right-radius:0}
+  .trace-step .step-no{font-family:"SF Mono",Consolas,monospace;font-size:12px;color:var(--muted)}
+  .trace-step .step-name{font-weight:600;font-size:14px}
+  .trace-step .chev{margin-left:auto;color:var(--muted);font-size:12px}
+  .trace-body{margin:0 0 10px 0;padding:14px;background:#fafafa;border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px}
+  .reject-row{background:var(--red-bg);border-left:3px solid var(--red);border-radius:8px;padding:8px 12px;margin-top:8px}
+  .reject-row .reason{color:var(--red);font-weight:600}
+  .sub-lib{margin-top:8px;border-top:1px dashed var(--line2);padding-top:8px}
+  .sub-lib summary{cursor:pointer;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div>
+    <h1>电力智能防护网络 · 知识库交互台</h1>
+    <div class="sub">慢库 / 快库 · 只读查询 · 不执行策略5execution_allowed = false）</div>
+  </div>
+  <div class="status" id="statusBar">
+    <div class="seg" id="modeSeg" title="演示数据使用内联 fixture；实时接口调用 POST /kb/schedule">
+      <button type="button" data-mode="demo" class="active">演示数据</button>
+      <button type="button" data-mode="live">实时接口</button>
+    </div>
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">连接中…</span>
+  </div>
+</div>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" data-tab="overview">总览</button>
+    <button class="tab" data-tab="sample">样本查询</button>
+    <button class="tab" data-tab="module">模块取数</button>
+    <button class="tab" data-tab="accept">验收对照</button>
+    <button class="tab" data-tab="schedule">推荐过程</button>
+  </div>
+
+  <!-- 总览 -->
+  <div class="pane active" id="pane-overview">
+    <div class="grid cols3" id="overviewStats"></div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>库归属 <span class="tag">inventory · 三库</span>
+          <button type="button" class="btn" id="btnOpenDashboard" style="float:right;padding:6px 14px;font-size:13px">调度可视化大屏 · 新窗口</button>
+        </h3>
+        <div id="libraryTable"></div>
+        <div class="hint" style="margin-top:8px">注：顶层三库为网络态势库、安全防护库、需求侧库；通信调度是安全防护库子域5折叠展示），不作顶层并列。后端库存字段未对齐前，前端按契约静态结构兜底渲染。</div>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div class="card">
+        <h3>模块能力矩阵 <span class="tag">10 模块</span></h3>
+        <div id="moduleMatrix"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 样本查询 -->
+  <div class="pane" id="pane-sample">
+    <div class="card">
+      <h3>按样本 ID 查询需求与综合调度候选</h3>
+      <div class="form-row">
+        <div style="max-width:220px">
+          <label>样本 ID50–99）</label>
+          <input type="number" id="sampleId" value="76" min="0" max="99">
+        </div>
+        <div>
+          <button class="btn" id="btnSample">查询</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:8px">固定回归样例：样本 765灵敏度 0.75 / high，算法组合 [6,2,3,2,3]）。</div>
+    </div>
+    <div class="grid" style="margin-top:16px" id="sampleResult"></div>
+  </div>
+
+  <!-- 模块取数 -->
+  <div class="pane" id="pane-module">
+    <div class="card">
+      <h3>按模块取数5模拟智能防护网络调用）</h3>
+      <div class="form-row">
+        <div>
+          <label>模块</label>
+          <select id="moduleSel">
+            <option value="routing">路由调度</option>
+            <option value="adaptive_crypto">自适应加解密</option>
+            <option value="anomaly">异常数据检测与恢复</option>
+            <option value="comprehensive">综合调度</option>
+          </select>
+        </div>
+        <div style="max-width:220px">
+          <label id="moduleParamLabel">参数</label>
+          <input type="number" id="moduleParam" value="2" min="1" max="4">
+        </div>
+        <div>
+          <button class="btn" id="btnModule">取数</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:8px" id="moduleHint">路由调度按 data_type51–4）查传输时延；综合调度按 sample_id 查候选。</div>
+    </div>
+    <div class="grid" style="margin-top:16px" id="moduleResult"></div>
+  </div>
+
+  <!-- 验收对照 -->
+  <div class="pane" id="pane-accept">
+    <div class="card">
+      <h3>验收标准对照5第一阶段 · 离线原型）</h3>
+      <div id="acceptInfo"></div>
+    </div>
+  </div>
+
+  <!-- 推荐过程 -->
+  <div class="pane" id="pane-schedule">
+    <div class="card">
+      <h3>综合调度求解 <span class="tag" id="scheduleModeTag">演示数据</span><span class="demo-flag" id="scheduleDemoFlag">真实样本 76 · 来自 之前\ 目录 Excel</span></h3>
+      <div class="form-grid">
+        <div><label>样本 ID50–99）</label><input type="number" id="scSampleId" value="76" min="0" max="99"></div>
+        <div><label>data_type51–4）</label><input type="number" id="scDataType" value="2" min="1" max="4"></div>
+        <div><label>max_delay_s 时延上限</label><input type="number" id="scMaxDelay" value="1.154" step="0.001"></div>
+        <div><label>max_error_rate 误差上限</label><input type="number" id="scMaxError" value="0.067" step="0.001"></div>
+        <div><label>min_security_level51–3）</label><input type="number" id="scMinSec" value="1" min="1" max="3"></div>
+        <div><label>sensitivity 灵敏度50–1）</label><input type="number" id="scSens" value="0.75" step="0.01"></div>
+        <div><label>权重 · delay</label><input type="number" id="scWDelay" value="0.5" step="0.05"></div>
+        <div><label>权重 · error</label><input type="number" id="scWError" value="0.3" step="0.05"></div>
+        <div><label>权重 · security</label><input type="number" id="scWSec" value="0.2" step="0.05"></div>
+        <div><label>Top-N</label><input type="number" id="scTopN" value="5" min="1" max="20"></div>
+        <div><label>回放策略</label>
+          <select id="scReplay">
+            <option value="auto" selected>auto5命中回放，未命中求解）</option>
+            <option value="replay">replay5强制回放）</option>
+            <option value="resolve">resolve5强制重算）</option>
+          </select>
+        </div>
+        <div><label>scenario_id</label><input type="text" id="scScenario" value="demo-ieee33-50"></div>
+      </div>
+      <div class="form-row" style="margin-bottom:10px">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)">
+          <input type="checkbox" id="scPlain" style="width:auto"> 追加 synthetic 明文基线5include_plain_encryption=true，10 加密 / 20 组合；默认关闭为 9 加密 / 18 组合）
+        </label>
+      </div>
+      <div class="form-row">
+        <div style="max-width:220px">
+          <button class="btn" id="btnSchedule">求解</button>
+        </div>
+        <div class="hint" id="scheduleHint">演示模式：不依赖服务端，内联 fixture 按契约结构返回；实时模式：POST /kb/schedule。加密候选 9 条来自源表，第 10 条明文基线为可选 synthetic。</div>
+      </div>
+    </div>
+    <div class="grid" style="margin-top:16px" id="scheduleResult"></div>
+  </div>
+</div>
+
+<script>
+const BASE = "http://127.0.0.1:8710";
+let healthOk = false;
+// 演示/实时模式：默认演示5离线无服务端也能完整跑完推荐过程）
+let useDemo = true;
+let fixture = null;
+
+function setStatus(ok, text){
+  healthOk = ok;
+  const d = document.getElementById("statusDot");
+  d.className = "dot " + (ok ? "ok" : "err");
+  document.getElementById("statusText").textContent = text;
+}
+
+// 统一超时：避免网络/服务异常时请求永久挂起
+function fetchWithTimeout(url, opts, ms){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), ms);
+  return fetch(url, Object.assign({}, opts, {signal: ctrl.signal}))
+    .finally(()=>clearTimeout(t));
+}
+
+async function get(path){
+  const r = await fetchWithTimeout(BASE + path, {}, 8000);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+async function post(path, body){
+  const r = await fetchWithTimeout(BASE + path, {
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(body)
+  }, 8000);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+function renderError(msg){
+  return '<div class="card"><div class="warn">' + msg +
+    '<br><span class="hint">请确认服务已启动：<span class="mono">python -m power_kb.docking_server --demo --port 8710</span></span></div></div>';
+}
+
+/* ============================================================
+   推荐过程5/kb/schedule）：离线 fixture + 实时接口双通道
+   契约依据：docs/work/20261129-知识库综合调度改造.md L2-1
+   ============================================================ */
+
+// 内联演示响应：真实样本 76，来自 之前\ 目录 Excel5副本输入数据(1).xlsx / 综合调度_算法量化指标汇总(1).xlsx）。
+// 数值为回归基线常量；objective_value=适配层加权评分5可复算），reference_objective_value=历史目标函数值5仅对比，不混算）。
+const DEMO_RESPONSE = {
+  "ok": true,
+  "mode": "solve",
+  "replay": false,
+  "scenario_id": "demo-ieee33-50",
+  "requirement": {
+    "sample_id": 76,
+    "data_type": 2,
+    "max_delay_s": 1.154,
+    "max_error_rate": 0.067,
+    "min_security_level": 1,
+    "sensitivity": 0.75
+  },
+  "candidates_total": 18,
+  "candidates": [
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 1,
+      "encryption_name": "算法1",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.169828,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:1",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:1"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.00205,
+        "error": 0,
+        "security": 0.2
+      },
+      "objective_value": 0.20205,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 2,
+      "encryption_name": "算法2",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.328448,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:2",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:2"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.00715,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.00715,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 3,
+      "encryption_name": "算法3",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.378262,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:3",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:3"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.008752,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.108752,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 4,
+      "encryption_name": "算法4",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.273172,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:4",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:4"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.005373,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.105373,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 5,
+      "encryption_name": "算法5",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.106071,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:5",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:5"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 6,
+      "encryption_name": "算法6",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.115772,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:6",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:6"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.000312,
+        "error": 0,
+        "security": 0.2
+      },
+      "objective_value": 0.200312,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 7,
+      "encryption_name": "算法7",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.135085,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:7",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:7"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.000933,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.000933,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 8,
+      "encryption_name": "算法8",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 7.880976,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:8",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:8"
+      },
+      "missing_sources": [],
+      "feasible": false,
+      "reject_reason": "delay_exceeded",
+      "reject_reasons": [
+        "delay_exceeded"
+      ],
+      "score_breakdown": {
+        "delay": 0.25,
+        "error": 0,
+        "security": 0.2
+      },
+      "objective_value": 0.45,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 9,
+      "encryption_name": "算法9",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.477982,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:9",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:9"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.011959,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.111959,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 1,
+      "encryption_name": "算法1",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.169828,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:1",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:1"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.25205,
+        "error": 0,
+        "security": 0.2
+      },
+      "objective_value": 0.45205,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 2,
+      "encryption_name": "算法2",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.328448,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:2",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:2"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.25715,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.25715,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 3,
+      "encryption_name": "算法3",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.378262,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:3",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:3"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.258752,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.358752,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 4,
+      "encryption_name": "算法4",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.273172,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:4",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:4"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.255373,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.355373,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 5,
+      "encryption_name": "算法5",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.106071,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:5",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:5"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.25,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.25,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 6,
+      "encryption_name": "算法6",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 0.115772,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:6",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:6"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.250312,
+        "error": 0,
+        "security": 0.2
+      },
+      "objective_value": 0.450312,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 7,
+      "encryption_name": "算法7",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.135085,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:7",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:7"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.250933,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.250933,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 8,
+      "encryption_name": "算法8",
+      "security_level": 1,
+      "security_margin": 0,
+      "execution_delay_s": 7.880976,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:8",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:8"
+      },
+      "missing_sources": [],
+      "feasible": false,
+      "reject_reason": "delay_exceeded",
+      "reject_reasons": [
+        "delay_exceeded"
+      ],
+      "score_breakdown": {
+        "delay": 0.5,
+        "error": 0,
+        "security": 0.2
+      },
+      "objective_value": 0.7,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->c->b",
+      "route_algorithm_number": 2,
+      "node_sequence": [
+        "a",
+        "c",
+        "b"
+      ],
+      "encryption_no": 9,
+      "encryption_name": "算法9",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.477982,
+      "transmission_delay_s": 0.02947122,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:9",
+        "transmission_delay_s": "route_profile:r2/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:9"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.261959,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.361959,
+      "reference_objective_value": null
+    }
+  ],
+  "top_n": [
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 5,
+      "encryption_name": "算法5",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.106071,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:5",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:5"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 7,
+      "encryption_name": "算法7",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.135085,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:7",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:7"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.000933,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.000933,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 2,
+      "encryption_name": "算法2",
+      "security_level": 3,
+      "security_margin": 2,
+      "execution_delay_s": 0.328448,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:2",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:2"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.00715,
+        "error": 0,
+        "security": 0
+      },
+      "objective_value": 0.00715,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 4,
+      "encryption_name": "算法4",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.273172,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:4",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:4"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.005373,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.105373,
+      "reference_objective_value": null
+    },
+    {
+      "route": "a->b",
+      "route_algorithm_number": 1,
+      "node_sequence": [
+        "a",
+        "b"
+      ],
+      "encryption_no": 3,
+      "encryption_name": "算法3",
+      "security_level": 2,
+      "security_margin": 1,
+      "execution_delay_s": 0.378262,
+      "transmission_delay_s": 0.01647572,
+      "error_rate": 0.045872,
+      "error_source": "error_combination:detector=2,recovery=3",
+      "sources": {
+        "execution_delay_s": "encryption:3",
+        "transmission_delay_s": "route_profile:r1/t2",
+        "error_rate": "error_combination:d2/r3",
+        "security_level": "encryption:3"
+      },
+      "missing_sources": [],
+      "feasible": true,
+      "reject_reason": null,
+      "reject_reasons": [],
+      "score_breakdown": {
+        "delay": 0.008752,
+        "error": 0,
+        "security": 0.1
+      },
+      "objective_value": 0.108752,
+      "reference_objective_value": null
+    }
+  ],
+  "best": {
+    "route": "a->b",
+    "route_algorithm_number": 1,
+    "node_sequence": [
+      "a",
+      "b"
+    ],
+    "encryption_no": 5,
+    "encryption_name": "算法5",
+    "security_level": 3,
+    "security_margin": 2,
+    "execution_delay_s": 0.106071,
+    "transmission_delay_s": 0.01647572,
+    "error_rate": 0.045872,
+    "error_source": "error_combination:detector=2,recovery=3",
+    "sources": {
+      "execution_delay_s": "encryption:5",
+      "transmission_delay_s": "route_profile:r1/t2",
+      "error_rate": "error_combination:d2/r3",
+      "security_level": "encryption:5"
+    },
+    "missing_sources": [],
+    "feasible": true,
+    "reject_reason": null,
+    "reject_reasons": [],
+    "score_breakdown": {
+      "delay": 0,
+      "error": 0,
+      "security": 0
+    },
+    "objective_value": 0,
+    "reference_objective_value": null
+  },
+  "trace": [
+    {
+      "step": 1,
+      "name": "输入解析",
+      "status": "ok",
+      "detail": {
+        "scenario_id": "demo-ieee33-50",
+        "topology_version": "tv-demo-50-001",
+        "mode_policy": "auto",
+        "deviation_threshold": 0.2,
+        "include_plain_encryption": false,
+        "requirement": {
+          "sample_id": 76,
+          "data_type": 2,
+          "max_delay_s": 1.154,
+          "max_error_rate": 0.067,
+          "min_security_level": 1,
+          "sensitivity": 0.75
+        },
+        "replay_miss_reason": "no_solved_baseline"
+      }
+    },
+    {
+      "step": 2,
+      "name": "候选枚举",
+      "status": "ok",
+      "detail": {
+        "encryption_count": 9,
+        "route_count": 0,
+        "combos": 18
+      }
+    },
+    {
+      "step": 3,
+      "name": "约束过滤",
+      "status": "ok",
+      "detail": {
+        "total": 18,
+        "rejected": [
+          {
+            "route": "a->b",
+            "encryption_no": 8,
+            "reason": "delay_exceeded",
+            "value": 7.880976,
+            "limit": 1.154
+          },
+          {
+            "route": "a->c->b",
+            "encryption_no": 8,
+            "reason": "delay_exceeded",
+            "value": 7.880976,
+            "limit": 1.154
+          }
+        ],
+        "feasible": 16
+      }
+    },
+    {
+      "step": 4,
+      "name": "目标打分",
+      "status": "ok",
+      "detail": {
+        "weighted": {
+          "delay": 0.5,
+          "error": 0.3,
+          "security": 0.2
+        }
+      }
+    },
+    {
+      "step": 5,
+      "name": "Top-N 排序",
+      "status": "ok",
+      "detail": {
+        "feasible": 16,
+        "top_n": 5
+      }
+    },
+    {
+      "step": 6,
+      "name": "历史对比",
+      "status": "ok",
+      "detail": {
+        "winner": "new",
+        "confidence": "medium"
+      }
+    },
+    {
+      "step": 7,
+      "name": "输出与落库",
+      "status": "ok",
+      "detail": {
+        "execution_allowed": false
+      }
+    }
+  ],
+  "comparison": {
+    "baseline_history": {
+      "record_id": "excel:调度结果:A3:R3#sample76",
+      "sample_id": 76,
+      "routes": "a->b",
+      "encryption_no": 6,
+      "execution_delay_s": null,
+      "transmission_delay_s": 0.02900706,
+      "error_rate": 0.045872,
+      "security_level": null,
+      "reference_objective_value": 1.0518597832421928,
+      "objective_value": null
+    },
+    "deltas": [
+      {
+        "dimension": "transmission_delay_s",
+        "new": 0.01647572,
+        "old": 0.02900706,
+        "delta": -0.012531,
+        "better": "new",
+        "reason": "新方案更优",
+        "caveat": "同源 route_profile 传输时延；历史无 execution 出处，不做执行时延对比"
+      },
+      {
+        "dimension": "execution_delay_s",
+        "new": 0.106071,
+        "old": null,
+        "delta": null,
+        "better": "tie",
+        "reason": "一侧无同源数值，不判定优劣",
+        "caveat": "历史 strategy_record 未记录加密执行时延，缺项不判定"
+      },
+      {
+        "dimension": "error_rate",
+        "new": 0.045872,
+        "old": 0.045872,
+        "delta": 0,
+        "better": "tie",
+        "reason": "两者持平",
+        "caveat": "同源 error_combination 联合误差率"
+      },
+      {
+        "dimension": "security_level",
+        "new": 3,
+        "old": null,
+        "delta": null,
+        "better": "tie",
+        "reason": "一侧无同源数值，不判定优劣",
+        "caveat": "同源加密安全等级，越高越优"
+      }
+    ],
+    "winner": "new",
+    "reason": "可比维度 1 项优于历史，0 项落后",
+    "confidence": "medium",
+    "caveat": "历史调度结果 M/Q 列为 #REF!、约束满足 unknown，仅作对比参考；缺项维度：execution_delay_s、security_level；reference_objective_value 为既有目标函数值，不与适配层评分比较"
+  },
+  "null_fields": [
+    {
+      "field": "combined_delay_s",
+      "reason": "execution 与 transmission 非同源，不加总"
+    },
+    {
+      "field": "reference_objective_value",
+      "reason": "适配层不计算既有目标函数；该字段仅历史对比，新方案保持 null"
+    }
+  ],
+  "timing_ms": {
+    "enumerate": 0.1849,
+    "filter": 0.0519,
+    "score": 0.2017,
+    "total": 0.6958,
+    "cold_total": 0.6958,
+    "speedup": 1
+  },
+  "solver": "placeholder",
+  "cache": {
+    "hit": true,
+    "key": "0f054a1a122962c3",
+    "topology_version": "tv-demo-50-001"
+  },
+  "execution_allowed": false
+};
+
+// fixture 加载：优先读同目录 demo_trace_sample.json；file:// 下 fetch 本地 json 可能被拦，try/catch 兜底内联常量
+// 演示口径标注：内联常量取自调度引擎快照 demo_trace_sample.json5真实样本 76），非服务端实时实算
+const DEMO_NOTE = "演示常量：取自 power_kb/demo_trace_sample.json 调度引擎快照5真实样本 76，来自 之前\\ 目录 Excel），非服务端实时实算。";
+
+async function loadFixture(){
+  try{
+    const resp = await fetch("demo_trace_sample.json", {cache:"no-store"});
+    if(resp.ok){
+      const j = await resp.json();
+      if(j && Array.isArray(j.trace) && j.trace.length){ fixture = j; }
+    }
+  }catch(e){ /* 本地 json 不可用 → 走内联 DEMO_RESPONSE */ }
+  if(!fixture) fixture = DEMO_RESPONSE;
+  fixture.source_note = DEMO_NOTE;
+}
+
+function num(v, d){ return (v===null||v===undefined||v==="") ? '<span class="null">null</span>' : Number(v).toFixed(d===undefined?4:d); }
+function reasonLabel(r){
+  return ({delay_exceeded:"时延超限", error_exceeded:"误差率超限",
+           security_insufficient:"安全等级不足"})[r] || r;
+}
+function betterBadge(b){
+  if(b==="new") return '<span class="better-new">▲ 新方案胜出</span>';
+  if(b==="old") return '<span class="better-old">▼ 历史更优</span>';
+  return '<span class="better-tie">＝ 持平</span>';
+}
+
+function buildScheduleRequest(){
+  const sampleId = parseInt(document.getElementById("scSampleId").value,10);
+  const req = {
+    sample_id: sampleId,
+    data_type: parseInt(document.getElementById("scDataType").value,10),
+    max_delay_s: parseFloat(document.getElementById("scMaxDelay").value),
+    max_error_rate: parseFloat(document.getElementById("scMaxError").value),
+    min_security_level: parseInt(document.getElementById("scMinSec").value,10),
+    sensitivity: parseFloat(document.getElementById("scSens").value)
+  };
+  return {
+    requirement_id: sampleId,
+    requirement: req,
+    path_candidates: [
+      {name:"a->b", node_sequence:["a","b"], route_algorithm_number:1},
+      {name:"a->c->b", node_sequence:["a","c","b"], route_algorithm_number:2}
+    ],
+    encryption_limit: null,
+    weights: {
+      delay: parseFloat(document.getElementById("scWDelay").value),
+      error: parseFloat(document.getElementById("scWError").value),
+      security: parseFloat(document.getElementById("scWSec").value)
+    },
+    top_n: parseInt(document.getElementById("scTopN").value,10),
+    replay_policy: {mode: document.getElementById("scReplay").value, deviation_threshold:0.2},
+    include_plain_encryption: document.getElementById("scPlain").checked,
+    scenario_id: document.getElementById("scScenario").value.trim()
+  };
+}
+
+// ---------- 各区块渲染 ----------
+
+function renderBestCard(best, weights){
+  if(!best || !Object.keys(best).length){ return '<div class="card best-card"><div class="empty">无最优方案。</div></div>'; }
+  const bd = best.score_breakdown||{};
+  const w = weights||{};
+  const ref = (best.reference_objective_value===null||best.reference_objective_value===undefined)
+    ? '<span class="null">null5非基线候选，无历史目标函数值）</span>'
+    : num(best.reference_objective_value,8);
+  const combo = Array.isArray(best.combo) ? `[ ${best.combo.join(", ")} ]` : '—';
+  return `
+  <div class="card best-card">
+    <h3>最优方案 <span class="tag chip-ok">feasible</span></h3>
+    <div class="obj">适配层加权评分 objective_value = ${num(best.objective_value,3)}</div>
+    <div class="hint" style="margin-top:2px">知识库适配层按自有权重计算，可复算；不等于历史目标函数值。</div>
+    <div class="kv" style="margin-top:10px">
+      <span class="kv-item"><b>路径</b>${best.route}</span>
+      <span class="kv-item"><b>加密算法</b>#${best.encryption_no} ${best.encryption_name||''}</span>
+      <span class="kv-item"><b>算法组合</b><span class="mono">${combo}</span></span>
+      <span class="kv-item"><b>安全等级</b>${best.security_level}</span>
+      <span class="kv-item"><b>执行时延</b>${num(best.execution_delay_s)} s</span>
+      <span class="kv-item"><b>传输时延</b>${num(best.transmission_delay_s)} s</span>
+      <span class="kv-item"><b>误差率</b>${num(best.error_rate,6)}</span>
+      <span class="kv-item"><b>安全余量</b>${best.security_margin}</span>
+    </div>
+    <div class="hint" style="margin-top:6px">误差来源：<span class="mono">${best.error_source||'—'}</span></div>
+    <div class="kv" style="margin-top:6px">
+      <span class="kv-item"><b>历史目标函数值 reference_objective_value</b>${ref}</span>
+    </div>
+    <div class="hint">仅作对比，不与 objective_value 混算、不声称等价。</div>
+    <div class="section" style="margin-top:10px">
+      <div class="section-title">评分分量5适配层权重 delay ${w.delay??0.5} / error ${w.error??0.3} / security ${w.security??0.2}）</div>
+      <div class="kv">
+        <span class="kv-item"><b>delay 分量</b>${num(bd.delay,3)}</span>
+        <span class="kv-item"><b>error 分量</b>${num(bd.error,3)}</span>
+        <span class="kv-item"><b>security 分量</b>${num(bd.security,3)}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderTimingCard(timing, cache){
+  const t = timing||{}, c = cache||{};
+  return `
+  <div class="card">
+    <h3>耗时与缓存 <span class="tag">timing_ms</span></h3>
+    <div class="grid cols3">
+      <div><div class="timing-num">${num(t.cold_total,1)}</div><div class="timing-label">冷启动总耗时 (ms)</div></div>
+      <div><div class="timing-num">${num(t.total,1)}</div><div class="timing-label">本次耗时 (ms)</div></div>
+      <div><div class="timing-num">×${num(t.speedup,2)}</div><div class="timing-label">加速比 cold/total</div></div>
+    </div>
+    <div class="kv" style="margin-top:10px">
+      <span class="kv-item"><b>枚举</b>${num(t.enumerate,1)} ms</span>
+      <span class="kv-item"><b>过滤</b>${num(t.filter,1)} ms</span>
+      <span class="kv-item"><b>打分</b>${num(t.score,1)} ms</span>
+      <span class="kv-item"><b>缓存命中</b>${c.hit?'是':'否'}</span>
+    </div>
+    <div class="hint" style="margin-top:6px">缓存键：<span class="mono">${c.key||'—'}</span> · 拓扑版本：<span class="mono">${c.topology_version||'—'}</span></div>
+  </div>`;
+}
+
+function renderNullFieldsCard(nullFields){
+  const list = (nullFields||[]).map(n=>`
+    <div style="margin-top:8px">
+      <span class="mono"><b>${n.field}</b></span>
+      <div class="hint">${n.reason}</div>
+    </div>`).join("");
+  return `
+  <div class="card">
+    <h3>空值字段说明 <span class="tag">null_fields</span></h3>
+    ${list || '<div class="hint">无</div>'}
+  </div>`;
+}
+
+function renderTopN(topN){
+  if(!topN || !topN.length) return "";
+  const rows = topN.map((t,i)=>`
+    <tr>
+      <td class="mono">#${t.rank ?? (i+1)}</td>
+      <td class="mono">${t.route}</td>
+      <td class="mono">#${t.encryption_no}</td>
+      <td>${t.security_level}</td>
+      <td class="mono">${num(t.error_rate,6)}</td>
+      <td class="mono">${num(t.transmission_delay_s)}</td>
+      <td class="mono"><b>${num(t.objective_value,3)}</b></td>
+      <td><span class="badge b-ready">可行</span></td>
+    </tr>`).join("");
+  return `
+  <div class="card" style="margin-top:16px">
+    <h3>Top-N 列表 <span class="tag">${topN.length} 条可行候选 · 列为适配层加权评分</span></h3>
+    <table><thead><tr><th>名次</th><th>路径</th><th>加密</th><th>等级</th><th>误差率</th><th>传输时延(s)</th><th>适配评分</th><th>状态</th></tr></thead>
+    <tbody>${rows}</tbody></table>
+  </div>`;
+}
+
+function renderComparison(cmp){
+  if(!cmp || !Object.keys(cmp).length) return "";
+  const b = cmp.baseline_history||{};
+  const deltas = (cmp.deltas||[]).map(d=>`
+    <tr>
+      <td>${d.dimension}</td>
+      <td class="mono">${num(d.new,6)}</td>
+      <td class="mono">${num(d.old,6)}</td>
+      <td class="mono">${num(d.delta,6)}</td>
+      <td>${betterBadge(d.better)}</td>
+    </tr>`).join("");
+  const winnerTag = cmp.winner==="new"
+    ? '<span class="badge b-ready">新方案</span>' : cmp.winner==="old"
+    ? '<span class="badge b-partial">历史方案</span>' : '<span class="badge b-insuff">持平</span>';
+  return `
+  <div class="card" style="margin-top:16px">
+    <h3>与历史方案逐项对比 <span class="tag">comparison</span></h3>
+    <div class="kv">
+      <span class="kv-item"><b>历史记录</b>${b.record_id||'—'}</span>
+      <span class="kv-item"><b>样本</b>${b.sample_id??'—'}</span>
+      <span class="kv-item"><b>历史路径</b>${b.routes||'—'}</span>
+      <span class="kv-item"><b>历史加密</b>#${b.encryption_no??'—'}</span>
+      <span class="kv-item"><b>历史执行时延</b>${num(b.execution_delay_s)} s</span>
+      <span class="kv-item"><b>历史传输时延</b>${num(b.transmission_delay_s)} s</span>
+      <span class="kv-item"><b>历史误差率</b>${num(b.error_rate,6)}</span>
+      <span class="kv-item"><b>历史目标函数值</b>${(b.reference_objective_value===null||b.reference_objective_value===undefined)?'<span class="null">null</span>':num(b.reference_objective_value,8)}</span>
+    </div>
+    <table style="margin-top:12px"><thead><tr><th>维度</th><th>新方案</th><th>历史 a'b'</th><th>delta</th><th>判定</th></tr></thead>
+    <tbody>${deltas}</tbody></table>
+    <div class="section" style="margin-top:12px">
+      <div class="kv">
+        <span class="kv-item"><b>胜出方</b>${winnerTag}</span>
+        <span class="kv-item"><b>置信度</b>${cmp.confidence||'—'}</span>
+      </div>
+      <div class="hint" style="margin-top:6px">理由：${cmp.reason||'—'}</div>
+      <div class="warn" style="margin-top:6px">${cmp.caveat||''}</div>
+    </div>
+  </div>`;
+}
+
+// ---------- 推荐过程时间轴 ----------
+
+function renderTraceStepBody(step, resp){
+  const d = step.detail||{};
+  const w = (resp&&resp.weights)||{};
+  switch(step.step){
+    case 1: {
+      const req = d.requirement||{};
+      const wn = d.weights_normalized||d.weighted||w;
+      return `
+        <div class="kv">
+          <span class="kv-item"><b>sample_id</b>${req.sample_id??'—'}</span>
+          <span class="kv-item"><b>data_type</b>${req.data_type??'—'}</span>
+          <span class="kv-item"><b>max_delay_s</b>${req.max_delay_s??'—'}</span>
+          <span class="kv-item"><b>max_error_rate</b>${req.max_error_rate??'—'}</span>
+          <span class="kv-item"><b>min_security_level</b>${req.min_security_level??'—'}</span>
+          <span class="kv-item"><b>sensitivity</b>${req.sensitivity??'—'}</span>
+        </div>
+        <div class="kv" style="margin-top:8px">
+          <span class="kv-item"><b>归一化权重 delay</b>${wn.delay??'—'}</span>
+          <span class="kv-item"><b>归一化权重 error</b>${wn.error??'—'}</span>
+          <span class="kv-item"><b>归一化权重 security</b>${wn.security??'—'}</span>
+        </div>
+        ${d.replay_miss_reason?'<div class="warn" style="margin-top:8px">回放判定：'+d.replay_miss_reason+'</div>':''}
+        ${(d.parsed_fields||[]).length?'<div class="hint" style="margin-top:6px">解析字段：'+d.parsed_fields.join('、')+'</div>':''}`;
+    }
+    case 2: {
+      return `
+        <div class="kv">
+          <span class="kv-item"><b>加密候选数</b>${d.encryption_count??'—'}</span>
+          <span class="kv-item"><b>路径候选数</b>${d.route_count??'—'}</span>
+          <span class="kv-item"><b>组合总数</b>${d.combos??'—'}</span>
+        </div>
+        ${d.note?'<div class="hint" style="margin-top:6px">'+d.note+'</div>':''}`;
+    }
+    case 3: {
+      const rejected = d.rejected||[];
+      const rows = rejected.map(r=>`
+        <div class="reject-row">
+          <div><span class="reason">✕ ${reasonLabel(r.reason)}</span>
+            <span class="mono" style="margin-left:8px">${r.route||''} · 加密 #${r.encryption_no??'—'}</span></div>
+          <div class="hint" style="margin-top:2px">超限数值 <span class="mono">${num(r.value,6)}</span> ／ 限值 <span class="mono">${num(r.limit,6)}</span></div>
+        </div>`).join("");
+      return `
+        <div class="hint">通过约束 ${d.feasible ?? d.survivors ?? '—'} 条；淘汰 ${rejected.length} 条：</div>
+        ${rows || '<div class="hint">无淘汰项</div>'}`;
+    }
+    case 4: {
+      let items = d.items;
+      if(!items || !items.length){
+        items = (resp.candidates||[]).filter(c=>c.feasible).slice(0,5)
+          .map(c=>({route:c.route, encryption_no:c.encryption_no, breakdown:c.score_breakdown}));
+      }
+      const w4 = d.weighted||d.weights||w;
+      const scored = d.scored ?? (resp.candidates||[]).filter(c=>c.feasible).length;
+      const rows = items.map(it=>{
+        const b = it.breakdown||{};
+        return `<tr>
+          <td class="mono">${it.route}</td><td class="mono">#${it.encryption_no}</td>
+          <td class="mono">${num(b.delay,3)}</td><td class="mono">${num(b.error,3)}</td><td class="mono">${num(b.security,3)}</td>
+        </tr>`;
+      }).join("");
+      return `
+        <div class="kv">
+          <span class="kv-item"><b>权重 delay</b>${w4.delay??'—'}</span>
+          <span class="kv-item"><b>权重 error</b>${w4.error??'—'}</span>
+          <span class="kv-item"><b>权重 security</b>${w4.security??'—'}</span>
+          <span class="kv-item"><b>打分候选</b>${scored}</span>
+        </div>
+        <table style="margin-top:8px"><thead><tr><th>路径</th><th>加密</th><th>delay 分量</th><th>error 分量</th><th>security 分量</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+    }
+    case 5: {
+      let ordered = d.ordered;
+      if(!ordered || !ordered.length){
+        ordered = (resp.top_n||[]).map((o,i)=>({rank:i+1, route:o.route, encryption_no:o.encryption_no, objective_value:o.objective_value}));
+      }
+      const rows = ordered.map((o,i)=>`
+        <tr><td class="mono">#${o.rank ?? (i+1)}</td><td class="mono">${o.route}</td>
+        <td class="mono">#${o.encryption_no}</td><td class="mono"><b>${num(o.objective_value,3)}</b></td></tr>`).join("");
+      return `
+        <div class="hint">按适配层加权评分升序取前 ${d.top_n??'—'} 名：</div>
+        <table style="margin-top:8px"><thead><tr><th>名次</th><th>路径</th><th>加密</th><th>适配评分</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+    }
+    case 6: {
+      const cmp6 = resp.comparison||{};
+      const deltasSrc = d.deltas || cmp6.deltas || [];
+      const deltas = deltasSrc.map(x=>`
+        <tr><td>${x.dimension}</td><td class="mono">${num(x.new,6)}</td><td class="mono">${num(x.old,6)}</td>
+        <td class="mono">${num(x.delta,6)}</td><td>${betterBadge(x.better)}</td></tr>`).join("");
+      const recId = d.baseline_record || (cmp6.baseline_history&&cmp6.baseline_history.record_id) || '—';
+      const sim = d.similarity;
+      return `
+        <div class="kv">
+          <span class="kv-item"><b>历史记录</b>${recId}</span>
+          ${sim===undefined?'':'<span class="kv-item"><b>相似度</b>'+num(sim,2)+'</span>'}
+        </div>
+        <table style="margin-top:8px"><thead><tr><th>维度</th><th>新方案</th><th>历史</th><th>delta</th><th>判定</th></tr></thead>
+        <tbody>${deltas}</tbody></table>`;
+    }
+    case 7: {
+      const cacheKey = d.cache_key || (resp.cache&&resp.cache.key) || '—';
+      const nullCount = d.null_fields_count ?? (resp.null_fields&&resp.null_fields.length);
+      return `
+        <div class="kv">
+          <span class="kv-item"><b>execution_allowed</b>${d.execution_allowed===false?'false5不可执行）':d.execution_allowed}</span>
+          <span class="kv-item"><b>缓存键</b>${cacheKey}</span>
+          <span class="kv-item"><b>空值字段数</b>${nullCount??'—'}</span>
+        </div>
+        ${d.note?'<div class="hint" style="margin-top:6px">'+d.note+'</div>':''}`;
+    }
+    default:
+      return `<pre class="code">${JSON.stringify(d,null,2)}</pre>`;
+  }
+}
+
+function renderTrace(trace, resp){
+  if(!trace || !trace.length) return '<div class="empty">无 trace 过程数据。</div>';
+  const steps = trace.map(s=>{
+    const stCls = s.status==="ok" ? "" : "status-error";
+    const stTag = s.status==="ok" ? '<span class="badge b-ready">ok</span>' : '<span class="badge b-partial">'+s.status+'</span>';
+    return `
+    <details class="trace-step ${stCls}">
+      <summary>
+        <span class="step-no">STEP ${s.step}</span>
+        <span class="step-name">${s.name}</span>
+        ${stTag}
+        <span class="chev">展开 ▾</span>
+      </summary>
+      <div class="trace-body">${renderTraceStepBody(s, resp)}</div>
+    </details>`;
+  }).join("");
+  return `<div class="card" style="margin-top:16px">
+    <h3>推荐过程时间轴 <span class="tag">${trace.length} 步 · 逐级展开</span></h3>
+    <div class="timeline">${steps}</div>
+  </div>`;
+}
+
+function renderSchedule(resp){
+  const r = resp||{};
+  const solverBanner = r.solver==="placeholder"
+    ? '<div class="warn" style="margin-bottom:12px">占位求解器5solver=placeholder），非最终算法；外部综合调度算法尚未接入，结果仅作过程演示。</div>'
+    : r.solver==="external"
+    ? '<div class="okbox" style="margin-bottom:12px">外部求解器已接入5solver=external）。</div>' : "";
+  const summary = `
+    <div class="card">
+      <div class="kv">
+        <span class="kv-item"><b>mode</b>${r.mode||'—'}</span>
+        <span class="kv-item"><b>replay</b>${r.replay?'命中回放':'未回放'}</span>
+        <span class="kv-item"><b>solver</b>${r.solver||'—'}</span>
+        <span class="kv-item"><b>scenario</b>${r.scenario_id||'—'}</span>
+        <span class="kv-item"><b>候选总数</b>${r.candidates_total??'—'}</span>
+        <span class="kv-item"><b>execution_allowed</b><span style="color:var(--red)"><b>${r.execution_allowed===false?'false':r.execution_allowed}</b></span></span>
+        <span class="kv-item"><b>缓存命中</b>${(r.cache&&r.cache.hit)?'是':'否'}</span>
+      </div>
+      ${r.source_note?'<div class="hint" style="margin-top:6px">'+r.source_note+'</div>':''}
+    </div>`;
+  return solverBanner + summary +
+    `<div class="grid cols3" style="margin-top:16px">
+      ${renderBestCard(r.best, r.weights)}
+      ${renderTimingCard(r.timing_ms, r.cache)}
+      ${renderNullFieldsCard(r.null_fields)}
+    </div>` +
+    renderTopN(r.top_n) +
+    renderComparison(r.comparison) +
+    renderTrace(r.trace, r);
+}
+
+async function runSchedule(){
+  const result = document.getElementById("scheduleResult");
+  const body = buildScheduleRequest();
+  if(useDemo){
+    result.innerHTML = renderSchedule(fixture || DEMO_RESPONSE);
+    return;
+  }
+  result.innerHTML = '<div class="card empty">实时求解中…5POST /kb/schedule）</div>';
+  try{
+    const r = await post("/kb/schedule", body);
+    result.innerHTML = renderSchedule(r);
+  }catch(e){
+    result.innerHTML = renderError("实时求解失败：" + e.message +
+      "。调度引擎分片可能尚未上线，可切回「演示数据」查看完整推荐过程。");
+  }
+}
+
+function badge(cap){
+  if(cap==="ready") return '<span class="badge b-ready">ready</span>';
+  if(cap==="partial") return '<span class="badge b-partial">partial</span>';
+  return '<span class="badge b-insuff">数据不足</span>';
+}
+function capName(cap){
+  return {ready:"就绪", partial:"部分", data_insufficient:"数据不足"}[cap] || cap;
+}
+
+// 库存兜底静态结构：CANONICAL_LIBRARIES = network_situation / security_protection / demand_side；
+// communication_scheduling 为 security_protection 子域5deprecated 别名，不顶层并列）。
+const FALLBACK_LIBS = {
+  network_situation: {name_cn:"网络态势库", quote:"存储并更新通信网络的实时状态信息", record_counts:{}, total:0, status:"pending_runtime_feed"},
+  security_protection: {name_cn:"安全防护库", quote:"存储并更新加解密算法、异常检测恢复、DoS 检测等安全策略；含历史调度记录", record_counts:{algorithm_profile:18, error_combination:9, strategy_record:4}, total:46, status:"ready"},
+  communication_scheduling: {name_cn:"通信调度5子域）", quote:"路由调度算法与传输时延，已并入安全防护库", record_counts:{algorithm_profile:3, route_profile:12}, total:15, status:"ready"},
+  demand_side: {name_cn:"需求侧库", quote:"面向决策控制需求的数据要求与灵敏度规则5data_requirement / sensitivity_rule）", record_counts:{data_requirement:100, sensitivity_rule:3}, total:103, status:"ready"}
+};
+
+function libStatusBadge(st){
+  if(st==="ready") return '<span class="badge b-ready">就绪</span>';
+  if(st==="pending_runtime_feed") return '<span class="badge b-insuff">待运行时接入</span>';
+  if(st==="empty") return '<span class="badge b-insuff">空</span>';
+  return '<span class="badge b-partial">'+(st||'—')+'</span>';
+}
+function countsText(l){
+  const c = l.record_counts||{};
+  const parts = Object.entries(c).map(([rt,n])=>`${rt.replace("_"," ")}: ${n}`);
+  return parts.length ? parts.join(" · ") : '<span class="null">无静态来源</span>';
+}
+
+// 三库渲染：网络态势库、安全防护库5内含折叠子域通信调度）、需求侧库；deprecated 别名只在防护库内灰字注明
+function renderLibraryTable(libs){
+  const L = Object.assign({}, FALLBACK_LIBS, libs||{});
+  const ns = L.network_situation, sp = L.security_protection, cs = L.communication_scheduling, ds = L.demand_side;
+  const aliasSrc = (sp && sp.deprecated_aliases) || L.deprecated_aliases || [];
+  const aliases = Array.isArray(aliasSrc) ? aliasSrc : Object.keys(aliasSrc||{});
+  const aliasNote = aliases.length
+    ? `<div class="hint" style="margin-top:4px">兼容别名 ${aliases.join("、")}5已合并，仅供旧客户端）</div>` : "";
+  const subDomain = cs ? `
+    <details class="sub-lib">
+      <summary>▸ 子域：通信调度5路由算法 / 传输时延） · 存量 ${cs.total}</summary>
+      <table style="margin-top:8px">
+        <tbody>
+          <tr><td><b>${cs.name_cn}</b><div class="hint">${cs.quote}</div></td>
+          <td>${countsText(cs)}</td><td class="mono">${cs.total}</td><td>${libStatusBadge(cs.status)}</td></tr>
+        </tbody>
+      </table>
+    </details>` : "";
+  document.getElementById("libraryTable").innerHTML = `
+    <table><thead><tr><th>库</th><th>记录构成</th><th>存量</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td><b>${ns.name_cn}</b><div class="hint">${ns.quote}</div></td>
+          <td>${countsText(ns)}</td><td class="mono">${ns.total}</td><td>${libStatusBadge(ns.status)}</td></tr>
+        <tr><td><b>${sp.name_cn}</b><div class="hint">${sp.quote}</div>${aliasNote}${subDomain}</td>
+          <td>${countsText(sp)}</td><td class="mono">${sp.total}</td><td>${libStatusBadge(sp.status)}</td></tr>
+        <tr><td><b>${ds.name_cn}</b><div class="hint">${ds.quote}</div></td>
+          <td>${countsText(ds)}</td><td class="mono">${ds.total}</td><td>${libStatusBadge(ds.status)}</td></tr>
+      </tbody>
+    </table>`;
+}
+
+async function loadOverview(){
+  let inv = null;
+  try{ inv = await get("/kb/inventory"); }catch(e){ inv = null; }
+  const libs = inv && inv.libraries;
+  // 统计卡片：只计顶层三库，通信调度子域已含在安全防护库内，不重复累加
+  const srcLib = libs||FALLBACK_LIBS;
+  const total = (srcLib.network_situation&&srcLib.network_situation.total||0)
+              + (srcLib.security_protection&&srcLib.security_protection.total||0)
+              + (srcLib.demand_side&&srcLib.demand_side.total||0);
+  const ready = (inv&&inv.capabilities&&inv.capabilities.ready||[]).length;
+  const partial = (inv&&inv.capabilities&&inv.capabilities.partial||[]).length;
+  const insuff = (inv&&inv.capabilities&&inv.capabilities.data_insufficient||[]).length;
+  document.getElementById("overviewStats").innerHTML = `
+    <div class="card"><div class="stat-num">${total}</div><div class="stat-label">知识库来源记录5态势+防护+需求侧）</div></div>
+    <div class="card"><div class="stat-num">${ready}<span class="hint"> / ${ready+partial+insuff}</span></div><div class="stat-label">模块就绪5ready）</div></div>
+    <div class="card"><div class="stat-num">${insuff}</div><div class="stat-label">数据不足模块5不编造）</div></div>`;
+
+  renderLibraryTable(libs);
+
+  // 模块矩阵5离线时给空态，不阻塞总览）
+  try{
+    const mods = await get("/kb/modules");
+    const mrows = mods.modules.map(m=>`
+      <tr><td><b>${m.name_cn}</b><div class="hint">${m.side}</div></td>
+      <td>${badge(m.capability)}</td>
+      <td class="hint">${(m.provides&&m.provides.length?m.provides.join("、"):'—')||'—'}</td>
+      <td class="hint">${(m.missing&&m.missing.length?m.missing.join("、"):'—')||'—'}</td></tr>`).join("");
+    document.getElementById("moduleMatrix").innerHTML = `
+      <table><thead><tr><th>模块</th><th>能力</th><th>能提供</th><th>缺什么</th></tr></thead>
+      <tbody>${mrows}</tbody></table>`;
+  }catch(e){
+    document.getElementById("moduleMatrix").innerHTML = '<div class="empty">离线状态下模块清单需连接服务后加载。</div>';
+  }
+}
+
+function srcRefs(refs){
+  if(!refs||!refs.length) return "";
+  const items = refs.slice(0,4).map(s=>`${s.source_name} · ${s.sheet_name||''}${s.cell_range?('!'+s.cell_range):''}`).join("<br>");
+  return `<div class="source-ref">溯源：${items}</div>`;
+}
+
+async function loadSample(){
+  const id = parseInt(document.getElementById("sampleId").value,10);
+  if(isNaN(id)||id<0||id>99){ alert("样本 ID 需在 0–99 之间"); return; }
+  document.getElementById("sampleResult").innerHTML = '<div class="card empty">查询中…</div>';
+  let r;
+  try{
+    r = await post("/kb/serve", {module:"comprehensive", request:{sample_id:id}});
+  }catch(e){
+    document.getElementById("sampleResult").innerHTML = renderError("样本查询失败：" + e.message);
+    return;
+  }
+  const d = r.data || {};
+  const req = d.requirement || {};
+  const cand = (d.candidates&&d.candidates[0]) || null;
+
+  let reqHtml = "";
+  if(req.sample_id !== undefined){
+    reqHtml = `
+      <div class="card">
+        <h3>需求记录5data_requirement）</h3>
+        <div class="kv">
+          <span class="kv-item"><b>sample_id</b>${req.sample_id}</span>
+          <span class="kv-item"><b>data_type</b>${req.data_type}</span>
+          <span class="kv-item"><b>max_delay_s</b>${req.max_delay_s}</span>
+          <span class="kv-item"><b>max_error_rate</b>${req.max_error_rate}</span>
+          <span class="kv-item"><b>min_security_level</b>${req.min_security_level}</span>
+          <span class="kv-item"><b>sensitivity</b>${req.sensitivity}</span>
+          <span class="kv-item"><b>band</b>${req.sensitivity_band}</span>
+        </div>
+        ${srcRefs(req.source_refs)}
+      </div>`;
+  }
+
+  let candHtml = "";
+  if(cand){
+    const alg = cand.algorithm_selection || {};
+    const comp = cand.components || {};
+    const ec = comp.error_combination||{};
+    const rt = comp.route_transmission||{};
+    candHtml = `
+      <div class="card">
+        <h3>综合调度候选 <span class="tag">status=${r.status}</span></h3>
+        <div class="exec-flag" style="color:${cand.execution_allowed===false?'var(--red)':'var(--green)'}">
+          <span>execution_allowed = <b>${cand.execution_allowed}</b></span>
+        </div>
+        <div class="hint" style="margin-top:6px">知识库只给候选与证据，不下发执行。</div>
+        <div class="section" style="margin-top:12px">
+          <div class="section-title">算法组合5加解密/检测/恢复/DoS/路由）</div>
+          <div class="mono">[ ${alg.encryption}, ${alg.anomaly_detection}, ${alg.anomaly_recovery}, ${alg.dos_detection}, ${alg.routing} ]</div>
+        </div>
+        <div class="section">
+          <div class="section-title">关键指标5各自独立，不相加）</div>
+          <div class="kv">
+            <span class="kv-item"><b>组合误差率</b>${ec.combination_error_rate}</span>
+            <span class="kv-item"><b>传输时延</b>${rt.transmission_delay_s} s</span>
+            <span class="kv-item"><b>总时延</b><span class="null">${cand.estimated_total_delay_s===null?'null5#REF! 不补算）':cand.estimated_total_delay_s}</span></span>
+            <span class="kv-item"><b>约束状态</b>${cand.constraint_status}</span>
+          </div>
+        </div>
+        <div class="warn" style="margin-top:10px">${cand.total_delay_reason||''}</div>
+        ${srcRefs(cand.source_refs)}
+      </div>`;
+  } else {
+    candHtml = `<div class="card"><div class="empty">无候选。原因：${r.reason||''}<br><span class="hint">5快库为空时综合调度如实返回 no_candidate，这是正确行为）</span></div></div>`;
+  }
+
+  document.getElementById("sampleResult").innerHTML = reqHtml + candHtml;
+}
+
+function moduleParamKey(module){
+  if(module==="comprehensive") return "sample_id";
+  return "data_type";
+}
+function moduleParamRange(module){
+  return module==="comprehensive" ? {min:0,max:99,label:"样本 ID50–99）"} : {min:1,max:4,label:"data_type51–4）"};
+}
+
+function bindModuleSel(){
+  const sel = document.getElementById("moduleSel");
+  const param = document.getElementById("moduleParam");
+  const label = document.getElementById("moduleParamLabel");
+  const hint = document.getElementById("moduleHint");
+  function sync(){
+    const m = sel.value;
+    const range = moduleParamRange(m);
+    label.textContent = range.label;
+    param.min = range.min; param.max = range.max;
+    param.value = m==="comprehensive" ? 76 : 2;
+    hint.textContent = m==="comprehensive"
+      ? "综合调度按 sample_id 查询已批准候选5快库为空时返回 no_candidate）。"
+      : m==="routing" ? "路由调度按 data_type 查 3 个路由算法的传输时延。"
+      : m==="anomaly" ? "异常检测与恢复按 data_type 查联合误差组合。"
+      : "自适应加解密按 data_type 查加解密算法档案。";
+  }
+  sel.addEventListener("change", sync);
+  sync();
+}
+
+async function loadModule(){
+  const m = document.getElementById("moduleSel").value;
+  const p = parseInt(document.getElementById("moduleParam").value,10);
+  const body = {module:m, request:{}};
+  body.request[moduleParamKey(m)] = p;
+  document.getElementById("moduleResult").innerHTML = '<div class="card empty">取数中…</div>';
+  let r;
+  try{
+    r = await post("/kb/serve", body);
+  }catch(e){
+    document.getElementById("moduleResult").innerHTML = renderError("模块取数失败：" + e.message);
+    return;
+  }
+  const d = r.data||{};
+
+  let html = `<div class="card">
+    <h3>模块「${r.module_name_cn}」 <span class="tag">status=${r.status}</span></h3>
+    <div class="exec-flag" style="color:${r.execution_allowed===false?'var(--red)':'var(--green)'}">
+      <span>execution_allowed = <b>${r.execution_allowed}</b></span>
+    </div>`;
+
+  if(r.status==="data_insufficient" || r.status==="rejected" || r.status==="no_candidate"){
+    html += `<div class="warn" style="margin-top:10px">${r.reason||'无数据'}</div>`;
+  } else if(m==="routing" && d.options){
+    const rows = d.options.map(o=>`
+      <tr><td class="mono">路由算法 ${o.route_algorithm_number}</td>
+      <td class="mono">${o.transmission_delay_s}</td>
+      <td class="mono">${o.execution_delay_s}</td>
+      <td class="hint">${o.source_refs[0].sheet_name}!${o.source_refs[0].cell_range}</td></tr>`).join("");
+    html += `<table style="margin-top:12px"><thead><tr><th>算法</th><th>传输时延(s)</th><th>执行时延(s)</th><th>来源</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div class="hint" style="margin-top:8px">传输时延 ≠ 算法执行时延，两字段分开，不互替。</div>`;
+  } else if(m==="adaptive_crypto" && d.algorithms){
+    const rows = d.algorithms.map(a=>`
+      <tr><td class="mono">${a.algorithm_key}</td>
+      <td class="mono">${a.execution_delay_s}</td>
+      <td class="mono">${a.security_level===null?'<span class="null">null</span>':a.security_level}</td>
+      <td class="hint">${a.source_refs[0].sheet_name}!${a.source_refs[0].cell_range}</td></tr>`).join("");
+    html += `<table style="margin-top:12px"><thead><tr><th>算法键</th><th>执行时延(s)</th><th>安全等级</th><th>来源</th></tr></thead>
+      <tbody>${rows}</tbody></table>`;
+  } else if(m==="anomaly" && d.items){
+    const rows = d.items.map(c=>`
+      <tr><td class="mono">检测 ${c.detector_algorithm_number} × 恢复 ${c.recovery_algorithm_number}</td>
+      <td class="mono">${c.combination_error_rate}</td>
+      <td class="hint">${c.source_refs[0].sheet_name}!${c.source_refs[0].cell_range}</td></tr>`).join("");
+    html += `<table style="margin-top:12px"><thead><tr><th>组合</th><th>联合误差率</th><th>来源</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div class="hint" style="margin-top:8px">联合误差率不可拆成两个单算法误差相加。</div>`;
+  } else {
+    html += `<pre class="code" style="margin-top:12px">${JSON.stringify(r,null,2)}</pre>`;
+  }
+  html += `</div>`;
+  document.getElementById("moduleResult").innerHTML = html;
+}
+
+function loadAccept(){
+  document.getElementById("acceptInfo").innerHTML = `
+    <div class="warn" style="margin-bottom:14px">当前为<b>第一阶段5离线原型）</b>。第二阶段5现场集成）的 D-07~D-10、P 类性能、现场安全分区等项均为「待确认」，界面不以“通过”呈现。</div>
+    <div class="grid cols2">
+      <div class="card"><h3>数据导入与兼容5A，28 项）</h3>
+        <div class="hint">149 条来源记录数量与主键、算法键 category:number、非加解密安全等级为 null、联合误差/路由时延矩阵逐项一致、#REF! 损坏公式隔离、幂等导入、来源溯源、负例隔离。</div>
+      </div>
+      <div class="card"><h3>模式与版本5S，9 项）</h3>
+        <div class="hint">Schema.jsonl 恰好 10 行、每行独立 JSON Schema、record_type 路由、未知类型拒绝、149 条基线全量校验、三类负例拒绝、空值≠0/空串。</div>
+      </div>
+      <div class="card"><h3>灵敏度规则5R，7 项）</h3>
+        <div class="hint">边界 0/0.3/0.7/1 确定性分级5端点归属为 proposed 待确认）、越界与非法输入拒绝、灵敏度不自动改写安全等级。</div>
+      </div>
+      <div class="card"><h3>样本 76 回归5C，10 项）</h3>
+        <div class="kv">
+          <span class="kv-item"><b>sensitivity</b>0.75 / high</span>
+          <span class="kv-item"><b>组合</b>[6,2,3,2,3]</span>
+          <span class="kv-item"><b>组合误差</b>0.045872</span>
+          <span class="kv-item"><b>传输时延</b>0.02900706</span>
+          <span class="kv-item"><b>总时延</b><span class="null">null</span></span>
+        </div>
+      </div>
+      <div class="card"><h3>检索与调度联动5Q，18 项）</h3>
+        <div class="hint">确定性查询、类型/灵敏度过滤不标可执行、历史 strategy_record 不自动 approved、总时延未知返回不可执行、无匹配不触发新策略。</div>
+      </div>
+      <div class="card"><h3>快慢库与版本5K，14 项）</h3>
+        <div class="hint">快库不含完整日志/证据、状态机 candidate→validated→approved、7 种 result_status、run_id 幂等、回滚恢复旧版本。</div>
+      </div>
+      <div class="card"><h3>安全与故障注入5F，10 项）</h3>
+        <div class="hint">来源哈希变化拒绝、故障不自动执行、伪造历史成功不 approved、日志不含口令令牌。</div>
+      </div>
+      <div class="card"><h3>性能5P，14 项）· 第二阶段</h3>
+        <div class="hint">快库 P95/P99、CPU/内存/磁盘、版本切换回滚耗时、中心失联恢复——阈值未签认前为「待确认」，不写“达标”。</div>
+      </div>
+    </div>
+    <div class="okbox" style="margin-top:14px">可运行验证：<b>python -m power_kb</b>（导入 149 条）· <b>python -m power_kb.acceptance_test</b>（45 项）· <b>python -m power_kb.docking_test</b>（58 项）。</div>
+  `;
+}
+
+// 页签切换
+document.querySelectorAll(".tab").forEach(t=>{
+  t.addEventListener("click", ()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+    document.querySelectorAll(".pane").forEach(x=>x.classList.remove("active"));
+    t.classList.add("active");
+    document.getElementById("pane-"+t.dataset.tab).classList.add("active");
+  });
+});
+document.getElementById("btnSample").addEventListener("click", loadSample);
+document.getElementById("btnModule").addEventListener("click", loadModule);
+document.getElementById("sampleId").addEventListener("keydown", e=>{ if(e.key==="Enter") loadSample(); });
+document.getElementById("moduleParam").addEventListener("keydown", e=>{ if(e.key==="Enter") loadModule(); });
+document.getElementById("btnSchedule").addEventListener("click", runSchedule);
+// 大屏为独立页面：新窗口打开，不 iframe 嵌套、不合并
+document.getElementById("btnOpenDashboard").addEventListener("click", ()=>{
+  window.open("调度可视化.html", "_blank");
+});
+// 演示数据 / 实时接口 分段开关
+document.querySelectorAll("#modeSeg button").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    useDemo = b.dataset.mode==="demo";
+    document.querySelectorAll("#modeSeg button").forEach(x=>x.classList.toggle("active", x===b));
+    document.getElementById("scheduleModeTag").textContent = useDemo ? "演示数据" : "实时接口";
+    document.getElementById("scheduleDemoFlag").style.display = useDemo ? "" : "none";
+  });
+});
+
+async function init(){
+  bindModuleSel();
+  loadAccept();
+  await loadFixture();
+  // 离线预渲染推荐过程：无服务端时时间轴、对比表、指标卡依然完整
+  document.getElementById("scheduleResult").innerHTML = renderSchedule(fixture);
+  try{
+    const h = await get("/kb/health");
+    if(h.status==="ok"){ setStatus(true, "服务在线 · " + h.modules + " 模块 · 只读"); }
+    await loadOverview();
+  }catch(e){
+    setStatus(false, "无法连接知识库服务5演示数据可用）");
+    await loadOverview();
+  }
+}
+init();
+</script>
+</body>
+</html>

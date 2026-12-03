@@ -1225,19 +1225,27 @@ def compare_solutions(kb_best: Optional[dict], wang_decision: Optional[dict],
     kb_err = kb.get("error_rate")
     wg_err = wg.get("error_rate")
 
+    # 分项时延（供对比表展示；它们是统一总时延的分项，不独立参与胜负判定）
+    kb_exec = kb.get("execution_delay_s")
+    wg_exec = wg.get("execution_delay_s")
+    kb_trans = kb.get("transmission_delay_s")
+    wg_trans = wg.get("transmission_delay_s")
+
     dims = [
-        ("total_delay_s", kb_total, wg_total, True, "统一总时延越低越优"),
-        ("error_rate", kb_err, wg_err, True, "误差率越低越优"),
-        ("security_level", kb_sec, wg_sec, True, "安全等级越低越优（越小越安全，方向已统一）"),
+        ("total_delay_s", kb_total, wg_total, True, "统一总时延越低越优", False),
+        ("error_rate", kb_err, wg_err, True, "误差率越低越优", False),
+        ("security_level", kb_sec, wg_sec, True, "安全等级越低越优（越小越安全，方向已统一）", False),
+        ("execution_delay_s", kb_exec, wg_exec, True, "执行时延（统一总时延分项，不独立判定）", True),
+        ("transmission_delay_s", kb_trans, wg_trans, True, "传输时延（统一总时延分项，不独立判定）", True),
     ]
 
     deltas = []
     comparable_vals = []  # 用于熵权的 (kb, wang) 数值对
-    for name, kv, wv, lower_better, note in dims:
+    for name, kv, wv, lower_better, note, is_component in dims:
         if kv is None or wv is None:
             deltas.append({"dimension": name, "kb": kv, "wang": wv, "delta": None,
                            "better": "unknown", "reason": "任一方该维度缺失，不参与判定",
-                           "note": note})
+                           "note": note, "is_component": is_component})
             continue
         delta = round(wv - kv, 8)
         better = "wang" if (wv < kv) == lower_better else (
@@ -1246,8 +1254,10 @@ def compare_solutions(kb_best: Optional[dict], wang_decision: Optional[dict],
                   "知识库方案更优" if better == "kb" else "两者持平")
         deltas.append({"dimension": name, "kb": kv, "wang": wv,
                        "delta": delta, "better": better, "reason": reason,
-                       "note": note})
-        comparable_vals.append((name, kv, wv, lower_better))
+                       "note": note, "is_component": is_component})
+        # 分项不进入熵权/效用判定（它们已被统一总时延涵盖，避免重复计数）
+        if not is_component:
+            comparable_vals.append((name, kv, wv, lower_better))
 
     # 熵权法：对可比维度做数据驱动的客观权重
     weights = None
@@ -1345,6 +1355,16 @@ def compare_solutions(kb_best: Optional[dict], wang_decision: Optional[dict],
             "error_rate": wg_err,
             "security_level": wg_sec,
             "external_objective": wg.get("external_objective"),
+        },
+        # 选型对齐（以综合调度王博为基准）：逐项给出知识库 vs 王博的选型是否一致，
+        # 供前端「选型对齐」列直接渲染，避免前端自行拼字段二次出错。
+        "selection_alignment": {
+            "encryption": {"kb": kb.get("encryption_no"), "wang": wg.get("encryption_no"),
+                           "aligned": kb.get("encryption_no") == wg.get("encryption_no")},
+            "anomaly_detection": {"kb": kb_det, "wang": wg_det, "aligned": kb_det == wg_det},
+            "anomaly_recovery": {"kb": kb_rec, "wang": wg_rec, "aligned": kb_rec == wg_rec},
+            "dos_detection": {"kb": kb_dos, "wang": wg_dos, "aligned": kb_dos == wg_dos},
+            "routing": {"kb": kb_route, "wang": wg_route, "aligned": kb_route == wg_route},
         },
         "reason": reason,
         "caveat": "统一口径对比：total_delay 按王博同源五环节公式显式加总（仅用于方案间"
@@ -1787,7 +1807,7 @@ def solve_dual(request: dict, dataset: Any = None,
           "decision_b": {...},      # 加反馈后的知识库决策
           "feedback_effect": "unchanged" | "changed" | "no_feedback",
           "feedback_count": int,
-          "final_winner": "knowledge_base_original" | "knowledge_base_feedback" | "wang",
+          "final_winner": "knowledge_base_original" | "knowledge_base_feedback" | "wang" | "infeasible",
           "final_reason": str,
         }
     """
@@ -1803,15 +1823,21 @@ def solve_dual(request: dict, dataset: Any = None,
 
     if not feedback_samples and not has_feedback_evidence:
         # 无反馈样本且无回流误差证据：两个决策退化为同一个，如实标注
+        fw = _dual_final_winner(result_a, result_a)
+        if fw == "infeasible":
+            reason = ("当前需求约束下知识库与综合调度均无可行解（可行域为空），"
+                      "无法判定谁更优；请放宽时延/误差/安全约束后重试")
+        else:
+            reason = ("当前无反馈样本，两个知识库决策相同；"
+                      "最终结论以决策 A 与综合调度的对比为准")
         return {
             "ok": result_a.get("ok", False),
             "decision_a": _dual_decision_view(result_a, "原始样本"),
             "decision_b": _dual_decision_view(result_a, "加入反馈样本"),
             "feedback_effect": "no_feedback",
             "feedback_count": 0,
-            "final_winner": _dual_final_winner(result_a, result_a),
-            "final_reason": "当前无反馈样本，两个知识库决策相同；"
-                            "最终结论以决策 A 与综合调度的对比为准",
+            "final_winner": fw,
+            "final_reason": reason,
         }
 
     # 决策 B：合并反馈样本进历史对比参照系 + 用回流误差证据修正打分
@@ -1883,9 +1909,15 @@ def _dual_effect(result_a: dict, result_b: dict) -> str:
 def _dual_final_winner(result_a: dict, result_b: dict) -> str:
     """三者（知识库原始 / 知识库加反馈 / 综合调度）谁最优。
 
-    综合调度（王博）为全局最优，默认优先；仅当两个知识库决策都在可比维度严格
-    更优时才翻盘。这里沿用 compare_solutions 的 winner 语义。
+    无可行解（知识库与王博均未解出可行方案）时返回 "infeasible"，不得误判为
+    综合调度最优。综合调度（王博）为全局最优，默认优先；仅当两个知识库决策都在
+    可比维度严格更优时才翻盘。这里沿用 compare_solutions 的 winner 语义。
     """
+    ok_a = result_a.get("ok", False)
+    ok_b = result_b.get("ok", False)
+    # 无可行解：知识库两决策都未解出方案（王博也必无解），如实标注，不兜底成 wang
+    if not ok_a and not ok_b:
+        return "infeasible"
     sc_a = (result_a.get("solution_comparison") or {}).get("winner")
     sc_b = (result_b.get("solution_comparison") or {}).get("winner")
     # 两个知识库决策若都输给王博 → 王博最优
@@ -1904,6 +1936,9 @@ def _dual_final_reason(result_a: dict, result_b: dict, effect: str) -> str:
     sc_a = (result_a.get("solution_comparison") or {})
     sc_b = (result_b.get("solution_comparison") or {})
     winner = _dual_final_winner(result_a, result_b)
+    if winner == "infeasible":
+        return ("当前需求约束下知识库与综合调度均无可行解（可行域为空），"
+                "无法判定谁更优；请放宽时延/误差/安全约束后重试")
     if winner == "wang":
         return ("综合调度（王博全局最优）在两个知识库决策对比中均不劣于知识库方案；"
                 f"知识库决策反馈效果={effect}，未改变最终结论")
