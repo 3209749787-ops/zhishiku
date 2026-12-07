@@ -58,6 +58,11 @@ MODE_AUTO = "auto"
 MODE_REPLAY = "replay"
 MODE_RESOLVE = "resolve"
 
+# 综合调度算法自身运行时间（秒），与王博 dispatch.py 的 t_dispatch = 0.03 同源。
+# 五维全枚举的总时延口径 = 五环执行时延 + 传输时延 + 本调度耗时，用于对齐
+# multi_object 的时延约束 x1@t1+...+z@t_transfer+t_dispatch <= a。
+_T_DISPATCH_S = 0.03
+
 # 模块级三级缓存（进程内；测试可用 reset_caches 清空）
 _ENUM_MEMO: Dict[str, dict] = {}            # 三级加速(a)：枚举/过滤/打分记忆化
 _TOPO_CACHE: Dict[str, dict] = {}           # 三级加速(b)：按 topology_version 的短路候选缓存
@@ -391,6 +396,46 @@ def _iter_encryption(dataset: Any, include_plain: bool = False) -> List[dict]:
     return profs
 
 
+def _iter_category(dataset: Any, category: str) -> List[dict]:
+    """按 category 取一类算法的全部候选（归一化，含 execution_delay_s / security_level）。
+
+    用于检测 / 恢复 / DoS 三类的候选枚举；加密类请走 ``_iter_encryption``（含明文基线）。
+    候选数按实际档案，不硬编码（检测/恢复/DoS 各 3 条）。
+    """
+    raw = _dict_list(dataset, "algorithm_profiles", "algorithm_profile")
+    if not raw:
+        raw = _store_records(dataset, "algorithm_profile")
+
+    profs: List[dict] = []
+    for p in raw:
+        if p.get("category") != category:
+            continue
+        number = p.get("algorithm_number", p.get("number"))
+        profs.append({
+            "algorithm_number": number,
+            "algorithm_name": p.get("algorithm_name", p.get("name")),
+            "algorithm_key": p.get("algorithm_key") or f"{category}:{number}",
+            "execution_delay_s": p.get("execution_delay_s"),
+            "security_level": p.get("security_level"),
+        })
+    return profs
+
+
+def _iter_detection(dataset: Any) -> List[dict]:
+    """异常检测算法候选（3 条）。"""
+    return _iter_category(dataset, "anomaly_detection")
+
+
+def _iter_recovery(dataset: Any) -> List[dict]:
+    """异常恢复算法候选（3 条）。"""
+    return _iter_category(dataset, "anomaly_recovery")
+
+
+def _iter_dos(dataset: Any) -> List[dict]:
+    """DoS 检测算法候选（3 条）。"""
+    return _iter_category(dataset, "dos_detection")
+
+
 def _find_route(dataset: Any, route_no: Any, data_type: Any) -> Optional[dict]:
     raw = _dict_list(dataset, "route_profiles", "route_profile")
     if not raw:
@@ -417,6 +462,54 @@ def _combo_rate(combo: Optional[dict]) -> Optional[float]:
     if combo is None:
         return None
     return combo.get("combination_error_rate", combo.get("joint_error_rate"))
+
+
+def _category_exec_delay(dataset: Any, category: str, number: Any) -> Optional[float]:
+    """按 category:number 反查算法执行时延（用于非枚举分支回填固定输入的时延）。"""
+    raw = _dict_list(dataset, "algorithm_profiles", "algorithm_profile")
+    if not raw:
+        raw = _store_records(dataset, "algorithm_profile")
+    for p in raw:
+        if p.get("category") == category and p.get("algorithm_number", p.get("number")) == number:
+            return p.get("execution_delay_s")
+    return None
+
+
+def _det_exec_delay(dataset: Any, number: Any) -> Optional[float]:
+    return _category_exec_delay(dataset, "anomaly_detection", number)
+
+
+def _rec_exec_delay(dataset: Any, number: Any) -> Optional[float]:
+    return _category_exec_delay(dataset, "anomaly_recovery", number)
+
+
+def _dos_exec_delay(dataset: Any, number: Any) -> Optional[float]:
+    return _category_exec_delay(dataset, "dos_detection", number)
+
+
+def _route_exec_delay(dataset: Any, number: Any) -> Optional[float]:
+    return _category_exec_delay(dataset, "routing", number)
+
+
+def _default_route_candidates(dataset: Any) -> List[dict]:
+    """从数据集 route_profiles 去重构造默认路由候选（route_algorithm_number 升序）。
+
+    用于五维枚举时路径候选缺失的兜底，不硬编码数量（真实数据 3 条）。
+    """
+    raw = _dict_list(dataset, "route_profiles", "route_profile")
+    if not raw:
+        raw = _store_records(dataset, "route_profile")
+    seen: Dict[int, dict] = {}
+    for r in raw:
+        rno = r.get("route_algorithm_number")
+        if rno is None or rno in seen:
+            continue
+        seen[rno] = {
+            "route_algorithm_number": rno,
+            "name": f"route-{rno}",
+            "node_sequence": ["a", "b"],
+        }
+    return [seen[k] for k in sorted(seen)]
 
 
 def _fixed_anomaly_pair(requirement: dict, dataset: Any) -> Tuple[Any, Any]:
@@ -663,10 +756,20 @@ def _history_for_requirement_with_feedback(req: dict, dataset: Any,
 # ---------------------------------------------------------------------------
 
 def enumerate_options(requirement: dict, dataset: Any = None,
-                      include_plain_encryption: bool = False) -> List[dict]:
-    """路径候选 × 全部加密 profile 枚举；每个组合带分项数值与出处。
+                      include_plain_encryption: bool = False,
+                      enumerate_anomaly: bool = False) -> List[dict]:
+    """候选全枚举。默认（enumerate_anomaly=False）为「路径候选 × 全部加密 profile」
+    二重枚举，检测/恢复/DoS 沿用需求固定输入（回退 _fixed_anomaly_pair），保持既有
+    主决策链口径不变。
 
-    不硬编码加密数量；组合数 = len(路径候选) × len(加密 profile)。
+    当 ``enumerate_anomaly=True`` 时，升级为**五维全枚举**：
+        检测(3) × 恢复(3) × DoS(3) × 加密(9) × 路由(3) = 729 组合，
+    检测/恢复/DoS 各自从 algorithm_profiles 按 category 取候选（execution_delay_s 对齐
+    王博 multi_object 的 T2/T3/T4 常量），纳入总时延与打分，使知识库能够**自己推荐**
+    检测/恢复/DoS 三个算法（对齐综合调度的五元组口径），而非固定回填。
+
+    每个 option 带五维编号、五维各自 execution_delay_s、联合误差率（检测×恢复查表）、
+    加密安全等级及逐项出处。不硬编码候选数量。
     """
     if dataset is None:
         dataset, _ = _load_dataset()
@@ -674,75 +777,122 @@ def enumerate_options(requirement: dict, dataset: Any = None,
     routes = requirement.get("path_candidates") or []
     encs = _iter_encryption(dataset, include_plain=include_plain_encryption)
     data_type = requirement.get("data_type")
-    det, rec = _fixed_anomaly_pair(requirement, dataset)
-    dos = requirement.get("dos_detection")
     min_sec = requirement.get("min_security_level")
     enc_limit = requirement.get("encryption_limit")
+
+    # 检测/恢复/DoS 候选集：五维枚举时取全部候选；否则沿用需求固定输入
+    if enumerate_anomaly:
+        det_cands = _iter_detection(dataset)
+        rec_cands = _iter_recovery(dataset)
+        dos_cands = _iter_dos(dataset)
+    else:
+        det, rec = _fixed_anomaly_pair(requirement, dataset)
+        dos = requirement.get("dos_detection")
+        det_cands = [{"algorithm_number": det, "algorithm_name": f"det-{det}",
+                      "algorithm_key": f"anomaly_detection:{det}",
+                      "execution_delay_s": _det_exec_delay(dataset, det),
+                      "security_level": None}]
+        rec_cands = [{"algorithm_number": rec, "algorithm_name": f"rec-{rec}",
+                      "algorithm_key": f"anomaly_recovery:{rec}",
+                      "execution_delay_s": _rec_exec_delay(dataset, rec),
+                      "security_level": None}]
+        dos_cands = [{"algorithm_number": dos, "algorithm_name": f"dos-{dos}",
+                      "algorithm_key": f"dos_detection:{dos}",
+                      "execution_delay_s": _dos_exec_delay(dataset, dos),
+                      "security_level": None}]
 
     options: List[dict] = []
     for route in routes:
         rno = route.get("route_algorithm_number")
         route_name = route.get("name") or f"route-{rno}"
         route_rec = _find_route(dataset, rno, data_type)
-        combo = _find_combo(dataset, det, rec)
+        route_exec = _route_exec_delay(dataset, rno)
+        trans_delay = route_rec.get("transmission_delay_s") if route_rec else None
 
-        for enc in encs:
-            enc_no = enc["algorithm_number"]
-            enc_name = enc["algorithm_name"]
-            if enc_limit and enc_no not in enc_limit and enc_name not in enc_limit:
-                continue
+        for det_c in det_cands:
+            det_no = det_c["algorithm_number"]
+            det_exec = det_c["execution_delay_s"]
+            for rec_c in rec_cands:
+                rec_no = rec_c["algorithm_number"]
+                rec_exec = rec_c["execution_delay_s"]
+                combo = _find_combo(dataset, det_no, rec_no)
+                error_rate = _combo_rate(combo)
+                for dos_c in dos_cands:
+                    dos_no = dos_c["algorithm_number"]
+                    dos_exec = dos_c["execution_delay_s"]
+                    for enc in encs:
+                        enc_no = enc["algorithm_number"]
+                        enc_name = enc["algorithm_name"]
+                        if enc_limit and enc_no not in enc_limit and enc_name not in enc_limit:
+                            continue
 
-            exec_delay = enc["execution_delay_s"]
-            trans_delay = route_rec.get("transmission_delay_s") if route_rec else None
-            error_rate = _combo_rate(combo)
-            security_level = enc["security_level"]
+                        exec_delay = enc["execution_delay_s"]
+                        security_level = enc["security_level"]
 
-            missing: List[str] = []
-            if exec_delay is None:
-                missing.append("encryption.execution_delay_s")
-            if route_rec is None:
-                missing.append("route_profile:transmission_delay_s")
-            if combo is None:
-                missing.append("error_combination:combination_error_rate")
-            if security_level is None:
-                missing.append("encryption.security_level")
+                        missing: List[str] = []
+                        if exec_delay is None:
+                            missing.append("encryption.execution_delay_s")
+                        if det_exec is None:
+                            missing.append("anomaly_detection.execution_delay_s")
+                        if rec_exec is None:
+                            missing.append("anomaly_recovery.execution_delay_s")
+                        if dos_exec is None:
+                            missing.append("dos_detection.execution_delay_s")
+                        if route_exec is None:
+                            missing.append("routing.execution_delay_s")
+                        if route_rec is None:
+                            missing.append("route_profile:transmission_delay_s")
+                        if combo is None:
+                            missing.append("error_combination:combination_error_rate")
+                        if security_level is None:
+                            missing.append("encryption.security_level")
 
-            security_margin = None
-            if isinstance(security_level, (int, float)) and isinstance(min_sec, (int, float)):
-                # 越小越安全 → 余量 = 上限 - 等级（正数表示更安全）
-                security_margin = min_sec - security_level
+                        security_margin = None
+                        if isinstance(security_level, (int, float)) and isinstance(min_sec, (int, float)):
+                            # 越小越安全 → 余量 = 上限 - 等级（正数表示更安全）
+                            security_margin = min_sec - security_level
 
-            option: Dict[str, Any] = {
-                "route": route_name,
-                "route_algorithm_number": rno,
-                "node_sequence": route.get("node_sequence"),
-                "encryption_no": enc_no,
-                "encryption_name": enc_name,
-                # 检测/恢复/DoS 编号为需求固定输入（不参与本轮枚举），回填以便
-                # compare_solutions 用王博同源 T2/T3/T4 常量统一计算总时延。
-                "anomaly_detection": det,
-                "anomaly_recovery": rec,
-                "dos_detection": dos,
-                "security_level": security_level,
-                "security_margin": security_margin,
-                "execution_delay_s": exec_delay,
-                "transmission_delay_s": trans_delay,
-                "error_rate": error_rate,
-                "error_source": (f"error_combination:detector={det},recovery={rec}"
-                                 if combo else None),
-                "sources": {
-                    "execution_delay_s": enc["algorithm_key"],
-                    "transmission_delay_s": (f"route_profile:r{rno}/t{data_type}"
-                                             if route_rec else None),
-                    "error_rate": (f"error_combination:d{det}/r{rec}" if combo else None),
-                    "security_level": enc["algorithm_key"],
-                },
-                "missing_sources": missing,
-                "feasible": True,
-                "reject_reason": None,
-                "reject_reasons": [],
-            }
-            options.append(option)
+                        option: Dict[str, Any] = {
+                            "route": route_name,
+                            "route_algorithm_number": rno,
+                            "node_sequence": route.get("node_sequence"),
+                            "encryption_no": enc_no,
+                            "encryption_name": enc_name,
+                            # 五维算法编号（五维枚举时 det/rec/dos 参与枚举）
+                            "anomaly_detection": det_no,
+                            "anomaly_recovery": rec_no,
+                            "dos_detection": dos_no,
+                            "security_level": security_level,
+                            "security_margin": security_margin,
+                            # 五维各自执行时延（对齐王博 T1/T2/T3/T4/T5 常量口径）
+                            "encryption_execution_delay_s": exec_delay,
+                            "anomaly_detection_execution_delay_s": det_exec,
+                            "anomaly_recovery_execution_delay_s": rec_exec,
+                            "dos_detection_execution_delay_s": dos_exec,
+                            "routing_execution_delay_s": route_exec,
+                            # 兼容旧字段：execution_delay_s 保持为加密执行时延（历史口径）
+                            "execution_delay_s": exec_delay,
+                            "transmission_delay_s": trans_delay,
+                            "error_rate": error_rate,
+                            "error_source": (f"error_combination:detector={det_no},recovery={rec_no}"
+                                             if combo else None),
+                            "sources": {
+                                "execution_delay_s": enc["algorithm_key"],
+                                "anomaly_detection_execution_delay_s": det_c["algorithm_key"],
+                                "anomaly_recovery_execution_delay_s": rec_c["algorithm_key"],
+                                "dos_detection_execution_delay_s": dos_c["algorithm_key"],
+                                "routing_execution_delay_s": f"routing:{rno}",
+                                "transmission_delay_s": (f"route_profile:r{rno}/t{data_type}"
+                                                         if route_rec else None),
+                                "error_rate": (f"error_combination:d{det_no}/r{rec_no}" if combo else None),
+                                "security_level": enc["algorithm_key"],
+                            },
+                            "missing_sources": missing,
+                            "feasible": True,
+                            "reject_reason": None,
+                            "reject_reasons": [],
+                        }
+                        options.append(option)
     return options
 
 
@@ -753,8 +903,12 @@ def enumerate_options(requirement: dict, dataset: Any = None,
 def filter_by_constraints(options: List[dict], requirement: dict) -> List[dict]:
     """逐条判定 max_delay_s / max_error_rate / min_security_level / 来源缺失。
 
-    时延口径：execution 与 transmission 分别单独对照 max_delay_s，任一超预算即
-    delay_exceeded；两者不相加、不折算成总时延。来源缺失优先标 source_missing。
+    时延口径（两种，按 option 是否含五维执行时延字段自动切换）：
+      - 默认（非五维枚举）：execution 与 transmission 分别单独对照 max_delay_s，
+        任一超预算即 delay_exceeded；两者不相加、不折算成总时延（保持既有口径）。
+      - 五维枚举：加密 + 检测 + 恢复 + DoS + 路由五环执行时延 + 传输时延 + 调度自身
+        耗时(0.03) 加总成总时延，对照 max_delay_s（对齐王博 multi_object 总时延口径）。
+    误差率 / 安全等级过滤两径一致。来源缺失优先标 source_missing。
     """
     max_delay = requirement.get("max_delay_s")
     max_error = requirement.get("max_error_rate")
@@ -766,14 +920,36 @@ def filter_by_constraints(options: List[dict], requirement: dict) -> List[dict]:
         if opt["missing_sources"]:
             reasons.append(REJECT_SOURCE)
 
-        # 时延：分项各自对照预算（不相加）
-        if max_delay is not None:
-            if isinstance(opt["execution_delay_s"], (int, float)) and \
-                    opt["execution_delay_s"] > max_delay:
-                reasons.append(REJECT_DELAY)
-            elif isinstance(opt["transmission_delay_s"], (int, float)) and \
-                    opt["transmission_delay_s"] > max_delay:
-                reasons.append(REJECT_DELAY)
+        # 五维枚举：总时延 = 五环执行时延 + 传输时延 + 调度自身耗时（对齐王博口径）
+        if "encryption_execution_delay_s" in opt:
+            parts = [
+                opt.get("encryption_execution_delay_s"),
+                opt.get("anomaly_detection_execution_delay_s"),
+                opt.get("anomaly_recovery_execution_delay_s"),
+                opt.get("dos_detection_execution_delay_s"),
+                opt.get("routing_execution_delay_s"),
+                opt.get("transmission_delay_s"),
+                _T_DISPATCH_S,
+            ]
+            nums = [p for p in parts if isinstance(p, (int, float))]
+            # 全部项齐备才做总时延判定；缺任一项标 source_missing（由 missing_sources 触发）
+            if max_delay is not None and len(nums) == len(parts):
+                total = sum(nums)
+                opt["total_delay_s"] = total
+                if total > max_delay:
+                    reasons.append(REJECT_DELAY)
+            elif max_delay is not None and len(nums) != len(parts):
+                # 有缺项：不判时延，交由 source_missing 处理
+                pass
+        else:
+            # 默认口径：分项各自对照预算（不相加）
+            if max_delay is not None:
+                if isinstance(opt["execution_delay_s"], (int, float)) and \
+                        opt["execution_delay_s"] > max_delay:
+                    reasons.append(REJECT_DELAY)
+                elif isinstance(opt["transmission_delay_s"], (int, float)) and \
+                        opt["transmission_delay_s"] > max_delay:
+                    reasons.append(REJECT_DELAY)
 
         # 误差：联合误差率对照上限
         if max_error is not None and isinstance(opt["error_rate"], (int, float)):
@@ -863,7 +1039,21 @@ def score_options(options: List[dict], weights: Optional[Dict[str, float]] = Non
     fb = feedback_error or {}
     fw = min(1.0, max(0.0, float(feedback_weight)))
 
-    exec_n = _minmax([o["execution_delay_s"] for o in options])
+    # 五维枚举时，时延分量用「五环执行时延之和」参与 min-max（对齐王博总时延口径），
+    # 否则沿用旧口径（加密执行时延）。transmission_delay_s 两者都单独归一。
+    _five_dim = ("encryption_execution_delay_s" in (options[0] if options else {}))
+    if _five_dim:
+        def _five_exec_sum(o: dict) -> Optional[float]:
+            parts = [o.get(k) for k in ("encryption_execution_delay_s",
+                                        "anomaly_detection_execution_delay_s",
+                                        "anomaly_recovery_execution_delay_s",
+                                        "dos_detection_execution_delay_s",
+                                        "routing_execution_delay_s")]
+            nums = [p for p in parts if isinstance(p, (int, float))]
+            return sum(nums) if len(nums) == len(parts) else None
+        exec_n = _minmax([_five_exec_sum(o) for o in options])
+    else:
+        exec_n = _minmax([o["execution_delay_s"] for o in options])
     trans_n = _minmax([o["transmission_delay_s"] for o in options])
     sec_n = _minmax([o["security_level"] for o in options])
 
@@ -966,6 +1156,246 @@ def get_similar_history(req: dict, dataset: Any = None, top_k: int = 5) -> dict:
 
     hits.sort(key=lambda h: h["similarity"], reverse=True)
     return {"ok": True, "query": _requirement_fields(req), "hits": hits[:top_k]}
+
+
+# ---------------------------------------------------------------------------
+# 历史样本推荐（任务一：四约束推荐 / 任务二：最相关五元组处理方法推荐）
+# ---------------------------------------------------------------------------
+
+def recommend_constraints(req: dict, dataset: Any = None, top_k: int = 5) -> dict:
+    """任务一：按当前电网画像在 100 条 requirements 上匹配最相似历史样本，
+    返回该样本的四个约束推荐值（data_type / max_delay_s / max_error_rate /
+    min_security_level），取最相似样本的**原始约束值**，零臆造、零换算。
+
+    相似度内核与 ``get_similar_history`` 一致（0.40×同 data_type +
+    0.30×同灵敏度 band + 0.30×约束接近度），仅在匹配范围上不同：
+    本函数在 requirements（含完整约束字段）上匹配，而非 strategy_record。
+
+    返回结构：
+      ok / query（当前电网查询键）/ best（最相似样本约束）/ hits（Top-K 相似）
+    """
+    if dataset is None:
+        dataset, _ = _load_dataset()
+
+    req_index = _requirements_index(dataset)
+    if not req_index:
+        return {"ok": False, "error": "no_requirements",
+                "detail": "数据集无 requirements，无法匹配历史样本约束",
+                "query": _requirement_fields(req), "best": None, "hits": []}
+
+    q_type = req.get("data_type")
+    q_band = _band(req.get("sensitivity"))
+
+    def dist(a: Any, b: Any, scale: float) -> float:
+        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            return 1.0
+        return min(1.0, abs(a - b) / scale)
+
+    hits: List[dict] = []
+    for sid, rec in req_index.items():
+        same_type = 1.0 if rec.get("data_type") == q_type else 0.0
+        rec_band = rec.get("sensitivity_band") or _band(rec.get("sensitivity"))
+        same_band = 1.0 if rec_band == q_band else 0.0
+
+        d_delay = dist(req.get("max_delay_s"), rec.get("max_delay_s"), 1.0)
+        d_error = dist(req.get("max_error_rate"), rec.get("max_error_rate"), 0.1)
+        d_sec = dist(req.get("min_security_level"), rec.get("min_security_level"), 3.0)
+        constraint_close = 1.0 - (d_delay + d_error + d_sec) / 3.0
+
+        similarity = round(0.40 * same_type + 0.30 * same_band + 0.30 * constraint_close, 6)
+        reason_parts = []
+        if same_type:
+            reason_parts.append("同数据类型")
+        if same_band:
+            reason_parts.append("同灵敏度分级")
+        reason_parts.append(f"约束接近度 {constraint_close:.3f}")
+        hits.append({
+            "sample_id": sid,
+            "data_type": rec.get("data_type"),
+            "max_delay_s": rec.get("max_delay_s"),
+            "max_error_rate": rec.get("max_error_rate"),
+            "min_security_level": rec.get("min_security_level"),
+            "sensitivity": rec.get("sensitivity"),
+            "similarity": similarity,
+            "reason": "，".join(reason_parts),
+        })
+
+    hits.sort(key=lambda h: h["similarity"], reverse=True)
+    best = hits[0] if hits else None
+    return {"ok": True, "query": _requirement_fields(req),
+            "best": best, "hits": hits[:top_k]}
+
+
+def recommend_method(req: dict, dataset: Any = None) -> dict:
+    """任务二：五元组处理方法推荐。
+
+    两条并行的产出（都返回作对照，零臆造）：
+      1. 知识库自荐（kb_method）：用任务一匹配出的最相似历史样本的 4 约束，做
+         **五维全枚举**（检测×恢复×DoS×加密×路由）+ 约束过滤 + 加权打分，取
+         objective_value 最小的组合作为知识库自荐五元组——检测/恢复/DoS 由知识库
+         自己推荐，对齐综合调度五元组口径。
+      2. 王博对照（wang）：同一组 4 约束喂给王博 multi_object 真实整数规划求解，
+         得到王博五元组，供对照。
+
+    历史样本只作约束来源（入口）；两个五元组均由算法真实产出，不取历史残缺
+    selection（strategy_record 仅记录加密=6，det/rec/dos 源表缺失）。
+
+    返回结构：
+      ok / best_constraints（任务一结果）/ kb_method（知识库自荐五元组）
+      / wang（王博求解原始结果）/ method（= kb_method，向后兼容）
+    """
+    cons = recommend_constraints(req, dataset)
+    if not cons.get("ok") or not cons.get("best"):
+        return {"ok": False, "error": "no_similar_history",
+                "detail": cons.get("detail") or "未匹配到最相似历史样本，无法推荐处理方法",
+                "best_constraints": cons, "kb_method": None, "wang": None, "method": None}
+
+    if dataset is None:
+        dataset, _ = _load_dataset()
+
+    best = cons["best"]
+    # 路由候选：优先用请求传入的 path_candidates；缺失时从数据集 route_profiles
+    # 去重构造默认候选（route 1/2/3），确保五维枚举有完整路由维度。
+    path_candidates = req.get("path_candidates")
+    if not path_candidates:
+        path_candidates = _default_route_candidates(dataset)
+    # 用最相似历史样本的 4 约束构造求解用的 requirement（data_type + 三约束）
+    solve_req = {
+        "data_type": best.get("data_type"),
+        "max_delay_s": best.get("max_delay_s"),
+        "max_error_rate": best.get("max_error_rate"),
+        "min_security_level": best.get("min_security_level"),
+        "sensitivity": best.get("sensitivity"),
+        "path_candidates": path_candidates,
+    }
+
+    # ---- 知识库自荐：五维全枚举 + 过滤 + 打分，取最优五元组 ----
+    kb_method = None
+    try:
+        opts = enumerate_options(solve_req, dataset, enumerate_anomaly=True)
+        filtered = filter_by_constraints(opts, solve_req)
+        feasible = [o for o in filtered if o.get("feasible")]
+        scored = score_options(feasible, weights=None)
+        scored.sort(key=lambda o: (o.get("objective_value") is None,
+                                   o.get("objective_value", float("inf"))))
+        if scored:
+            top = scored[0]
+            kb_method = {
+                "encryption": top.get("encryption_no"),
+                "anomaly_detection": top.get("anomaly_detection"),
+                "anomaly_recovery": top.get("anomaly_recovery"),
+                "dos_detection": top.get("dos_detection"),
+                "routing": top.get("route_algorithm_number"),
+                "objective_value": top.get("objective_value"),
+                "total_delay_s": top.get("total_delay_s"),
+                "error_rate": top.get("error_rate"),
+                "security_level": top.get("security_level"),
+                "enum_total": len(opts),
+                "feasible_total": len(feasible),
+            }
+    except Exception as e:  # noqa: BLE001 - 五维枚举异常时如实降级，不抛栈
+        kb_method = {"error": f"{type(e).__name__}: {e}"}
+
+    # ---- 王博对照：同一组 4 约束喂 multi_object 求解 ----
+    wang = None
+    try:
+        from .wang_algorithm import solve_for_requirement  # 延迟导入，隔离依赖
+        wang = solve_for_requirement(
+            max_delay_s=float(best["max_delay_s"]),
+            max_error_rate=float(best["max_error_rate"]),
+            min_security_level=int(best["min_security_level"]),
+            data_type=int(best["data_type"]),
+            quiet=True,
+        )
+    except Exception as e:  # noqa: BLE001 - 王博依赖缺失时如实降级，不抛栈
+        wang = {"error": f"{type(e).__name__}: {e}", "feasible": False}
+
+    wang_sel = None
+    if isinstance(wang, dict) and wang.get("feasible"):
+        sel = wang.get("selection_int")
+        if isinstance(sel, (list, tuple)) and len(sel) >= 5:
+            wang_sel = {
+                "encryption": sel[0],
+                "anomaly_detection": sel[1],
+                "anomaly_recovery": sel[2],
+                "dos_detection": sel[3],
+                "routing": sel[4],
+            }
+
+    ok = isinstance(kb_method, dict) and kb_method.get("encryption") is not None
+
+    # ---- 历史选择基线：虚拟生成 60 帧历史选择数据（对齐综合调度）----
+    # 每帧随机取一组 4 约束（data_type 1~4 / 时延 / 误差 / 安全 1~3），用 multi_object
+    # 真实求解出该帧五元组，记录 det/rec/dos 选择；60 帧后统计各维度最频档位，
+    # 作为「历史选择基线」。此口径与综合调度文件夹一致：det/rec/dos 的选型来自
+    # multi_object 的多目标整数规划，而非启发式映射。
+    history_choice_baseline = _history_choice_baseline(req, dataset, frames=60)
+
+    return {"ok": ok, "best_constraints": cons, "kb_method": kb_method,
+            "wang": wang, "wang_method": wang_sel, "method": kb_method,
+            "history_choice_baseline": history_choice_baseline}
+
+
+def _history_choice_baseline(req: dict, dataset: Any = None, frames: int = 60) -> Optional[dict]:
+    """虚拟生成 `frames` 帧历史选择数据：每帧随机取一组 4 约束，用王博 multi_object
+    真实求解五元组，记录检测/恢复/DoS 三个算法的选择；统计各维度最频档位作为
+    历史选择基线（对齐综合调度选型口径，零启发式映射）。
+
+    返回 {frames, det_mode, rec_mode, dos_mode, det_counts, rec_counts, dos_counts,
+          full_tuples（去重后的历史五元组样例）}；王博不可用或全部不可行时返回 None。
+    """
+    try:
+        from .wang_algorithm import solve_for_requirement  # 延迟导入，隔离依赖
+    except Exception:  # noqa: BLE001
+        return None
+
+    rng = __import__("random")
+    det_counts: Dict[int, int] = {}
+    rec_counts: Dict[int, int] = {}
+    dos_counts: Dict[int, int] = {}
+    seen_tuples: set = set()
+
+    for _ in range(frames):
+        data_type = rng.randint(1, 4)
+        max_delay_s = rng.uniform(0.5, 2.0)
+        max_error_rate = rng.uniform(0.04, 0.08)
+        min_security_level = rng.randint(1, 3)
+        try:
+            res = solve_for_requirement(
+                max_delay_s=max_delay_s, max_error_rate=max_error_rate,
+                min_security_level=min_security_level, data_type=data_type, quiet=True)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(res, dict) or not res.get("feasible"):
+            continue
+        sel = res.get("selection_int")
+        if not (isinstance(sel, (list, tuple)) and len(sel) >= 5):
+            continue
+        det, rec, dos = sel[1], sel[2], sel[3]
+        det_counts[det] = det_counts.get(det, 0) + 1
+        rec_counts[rec] = rec_counts.get(rec, 0) + 1
+        dos_counts[dos] = dos_counts.get(dos, 0) + 1
+        seen_tuples.add(tuple(sel))
+
+    if not det_counts:
+        return None
+
+    def _mode(counts: Dict[int, int]) -> Optional[int]:
+        if not counts:
+            return None
+        return max(counts, key=lambda k: counts[k])
+
+    return {
+        "frames": frames,
+        "feasible_frames": len(det_counts),
+        "det_mode": _mode(det_counts),
+        "rec_mode": _mode(rec_counts),
+        "dos_mode": _mode(dos_counts),
+        "det_counts": {str(k): v for k, v in sorted(det_counts.items())},
+        "rec_counts": {str(k): v for k, v in sorted(rec_counts.items())},
+        "dos_counts": {str(k): v for k, v in sorted(dos_counts.items())},
+        "full_tuples": [list(t) for t in sorted(seen_tuples)][:10],
+    }
 
 
 # ---------------------------------------------------------------------------

@@ -456,15 +456,19 @@ class DockingGateway:
         """
         try:
             from power_kb.scheduler import (
-                solve as _solve, get_similar_history as _sim, solve_dual as _dual)
+                solve as _solve, get_similar_history as _sim, solve_dual as _dual,
+                recommend_constraints as _rcons, recommend_method as _rmethod)
             return {"solve": _solve, "get_similar_history": _sim, "solve_dual": _dual,
+                    "recommend_constraints": _rcons, "recommend_method": _rmethod,
                     "source": "power_kb.scheduler"}, None
         except Exception:
             pass
         try:
             from scheduler import (
-                solve as _solve, get_similar_history as _sim, solve_dual as _dual)
+                solve as _solve, get_similar_history as _sim, solve_dual as _dual,
+                recommend_constraints as _rcons, recommend_method as _rmethod)
             return {"solve": _solve, "get_similar_history": _sim, "solve_dual": _dual,
+                    "recommend_constraints": _rcons, "recommend_method": _rmethod,
                     "source": "scheduler"}, None
         except Exception as e:  # noqa: BLE001 - 降级路径需兜住全部导入异常
             return None, f"{type(e).__name__}: {e}"
@@ -562,6 +566,31 @@ class DockingGateway:
         result["execution_allowed"] = False
         return self._envelope("comprehensive", "ok", data=result,
                               execution_allowed=False)
+
+    def recommend(self, request: dict) -> dict:
+        """POST /kb/recommend 对接入口：历史样本推荐（两个任务）。
+
+        request.requirement 携带当前目标电网画像（data_type / sensitivity / 约束），
+        返回：
+          task1（四约束推荐）= recommend_constraints 的最相似历史样本约束值
+          task2（五元组方法推荐）= 用 task1 约束喂王博算法求解出的完整五元组
+
+        仅只读历史 + 真实王博求解，不臆造换算；王博依赖缺失/不可行时如实降级。
+        """
+        mods, err = self._load_scheduler()
+        req = request.get("requirement") or request
+        if mods is None:
+            return {"ok": False, "error": "scheduler_unavailable", "detail": err,
+                    "task1": None, "task2": None}
+        try:
+            task1 = mods["recommend_constraints"](req)
+        except Exception as e:  # noqa: BLE001
+            task1 = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        try:
+            task2 = mods["recommend_method"](req)
+        except Exception as e:  # noqa: BLE001
+            task2 = {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        return {"ok": bool(task1.get("ok")), "task1": task1, "task2": task2}
 
     def record_feedback(self, sample: dict) -> dict:
         """POST /kb/feedback 对接入口：接收前端攻击收敛后的链路样本，差分增量写入。

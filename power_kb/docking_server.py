@@ -230,6 +230,9 @@ def make_handler(gateway: DockingGateway):
             elif path == "/kb/schedule":
                 # 适配层编排；scheduler 未就绪时由网关返回结构化降级，不抛 500。
                 self._send(200, gateway.schedule(payload))
+            elif path == "/kb/recommend":
+                # 历史样本推荐（任务一：四约束推荐 / 任务二：五元组方法推荐）。
+                self._send(200, gateway.recommend(payload))
             elif path == "/kb/feedback":
                 # 样本回流（任务 4）：前端攻击收敛后上报链路样本，差分增量去重写入。
                 self._send(200, gateway.record_feedback(payload))
