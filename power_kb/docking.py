@@ -457,18 +457,22 @@ class DockingGateway:
         try:
             from power_kb.scheduler import (
                 solve as _solve, get_similar_history as _sim, solve_dual as _dual,
-                recommend_constraints as _rcons, recommend_method as _rmethod)
+                recommend_constraints as _rcons, recommend_method as _rmethod,
+                recommend_by_grid_state as _gridcase)
             return {"solve": _solve, "get_similar_history": _sim, "solve_dual": _dual,
                     "recommend_constraints": _rcons, "recommend_method": _rmethod,
+                    "recommend_by_grid_state": _gridcase,
                     "source": "power_kb.scheduler"}, None
         except Exception:
             pass
         try:
             from scheduler import (
                 solve as _solve, get_similar_history as _sim, solve_dual as _dual,
-                recommend_constraints as _rcons, recommend_method as _rmethod)
+                recommend_constraints as _rcons, recommend_method as _rmethod,
+                recommend_by_grid_state as _gridcase)
             return {"solve": _solve, "get_similar_history": _sim, "solve_dual": _dual,
                     "recommend_constraints": _rcons, "recommend_method": _rmethod,
+                    "recommend_by_grid_state": _gridcase,
                     "source": "scheduler"}, None
         except Exception as e:  # noqa: BLE001 - 降级路径需兜住全部导入异常
             return None, f"{type(e).__name__}: {e}"
@@ -582,6 +586,15 @@ class DockingGateway:
         if mods is None:
             return {"ok": False, "error": "scheduler_unavailable", "detail": err,
                     "task1": None, "task2": None}
+        # 案例模式：输入为电网原始数据（邻接矩阵 + 节点/链路特征）或请求实时模拟数据。
+        # 与既有"四约束驱动"路径隔离，仅当显式携带 grid_state / realtime_grid_state 时启用。
+        if isinstance(req, dict) and (req.get("grid_state") or req.get("realtime_grid_state")):
+            try:
+                return mods["recommend_by_grid_state"](req)
+            except Exception as e:  # noqa: BLE001
+                return {"ok": False, "error": "grid_case_failed",
+                        "detail": f"{type(e).__name__}: {e}",
+                        "task1": None, "task2": None}
         try:
             task1 = mods["recommend_constraints"](req)
         except Exception as e:  # noqa: BLE001

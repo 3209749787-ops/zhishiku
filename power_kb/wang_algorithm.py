@@ -36,7 +36,10 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-import pulp
+
+# 注意：pulp 仅在 multi_object 内真正求解时使用，故惰性导入（见 multi_object 函数体）。
+# 顶层不 import pulp，使「纯 Python 等价穷举」路径（grid_case_kb 仅 import 常量表与
+# _minmax）在无 pulp/cbc 的受限环境（如沙箱）下仍可复算。
 
 # ---------------------------------------------------------------------------
 # 算法常量（与王博 dispatch.py 原样一致；数据口径对齐 L0-6 实测基线）
@@ -120,6 +123,8 @@ def multi_object(a: float, b: float, c: int, d: int, *,
       objective_value : 目标函数值（min 值）
       security_constraint_ge : False（约束方向为王博原样 <=，未改）
     """
+    import pulp  # 惰性导入：仅真实整数规划求解需要，穷举降级路径不依赖
+
     # 归一化
     norm_T1 = _minmax(T1)
     norm_T2 = _minmax(T2)

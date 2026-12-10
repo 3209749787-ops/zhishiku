@@ -224,15 +224,6 @@
   .decision .d-final{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .decision .d-winner{font-size:13.5px;font-weight:600;color:var(--green)}
   .placeholder-tag{display:inline-block;font-size:11px;padding:2px 9px;border-radius:10px;background:var(--orange-bg);color:var(--orange)}
-  .dual-cmp .dc-grid{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0}
-  .dual-cmp .dc-card{flex:1;min-width:200px;border:1px solid var(--line2);border-radius:9px;padding:8px 10px;background:var(--panel-bg,#0000)}
-  .dual-cmp .dc-title{font-size:12px;font-weight:600;margin-bottom:4px;color:var(--fg,#ddd)}
-  .dual-cmp .dc-row{font-size:11.5px;color:var(--muted);line-height:1.7}
-  .dual-cmp .dc-row b{color:var(--fg,#eee)}
-  .dual-cmp .dc-final{border-top:1px dashed var(--line,#333);margin-top:8px;padding-top:6px}
-  .dual-cmp .dc-final .d-winner{font-size:13px;font-weight:600;color:var(--green)}
-  .dual-cmp .dc-deltas{margin-top:6px;font-size:11px;color:var(--muted)}
-  .dual-cmp .muted{color:var(--muted)}
   .decision .kv{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
   .muted{color:var(--muted)}
   .hint{color:var(--hint);font-size:11px}
@@ -277,6 +268,11 @@
     font-size:12px;line-height:1.7}
   .best-banner .bb-final .bb-winner-name{font-weight:700;color:var(--green);font-size:13px}
   .best-banner .bb-final .bb-reason{color:var(--muted);font-size:11.5px}
+  .bb-confidence{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;
+    font-size:11px;font-weight:600;line-height:1.6;vertical-align:1px;
+    color:var(--blue);background:var(--blue-bg);border:1px solid var(--blue)}
+  .rec-method-final{display:flex;align-items:center;gap:4px;margin:4px 0 2px}
+  .rec-method-final .bb-winner-name{font-weight:700;color:var(--green);font-size:14px}
   .best-banner .bb-infeasible{margin-top:8px;padding:9px 11px;border:1px solid var(--orange,#ff8c42);border-left:3px solid var(--orange,#ff8c42);
     border-radius:8px;background:var(--card);font-size:12px;line-height:1.75}
   .best-banner .bb-infeasible .bb-reason b{color:var(--orange,#ff8c42)}
@@ -560,8 +556,8 @@
           <div class="drawer-note">第 2 步不提供重建与随机；要换图请刷新页面回到步骤 1。</div>
         </div>
 
-        <!-- 攻击强度 -->
-        <div class="drawer-sec">
+        <!-- 攻击强度（已隐藏：仅 UI 层不展示，底层状态机与渲染逻辑保留） -->
+        <div class="drawer-sec" id="attackSec" style="display:none">
           <h5>攻击强度</h5>
           <div class="drawer-grid">
             <div class="f">
@@ -757,30 +753,6 @@
           </select>
         </div>
         <div class="ri-field">
-          <label>异常检测 <b>detection</b></label>
-          <select id="reqDetect">
-            <option value="1">1</option>
-            <option value="2" selected>2</option>
-            <option value="3">3</option>
-          </select>
-        </div>
-        <div class="ri-field">
-          <label>异常恢复 <b>recovery</b></label>
-          <select id="reqRecover">
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3" selected>3</option>
-          </select>
-        </div>
-        <div class="ri-field">
-          <label>DoS 检测 <b>dos</b> <span class="tag">仅记录</span></label>
-          <select id="reqDos">
-            <option value="1">1</option>
-            <option value="2" selected>2</option>
-            <option value="3">3</option>
-          </select>
-        </div>
-        <div class="ri-field">
           <label>时延上限 <b>max_delay_s</b> <span class="tag">秒</span></label>
           <input type="number" id="reqMaxDelay" step="0.001" min="0" value="1.154">
         </div>
@@ -788,16 +760,6 @@
           <label>误差率上限 <b>max_error_rate</b></label>
           <input type="number" id="reqMaxError" step="0.001" min="0" max="1" value="0.067">
         </div>
-        <div class="ri-field">
-          <label>灵敏度 <b>sensitivity</b> <span class="tag">0~1</span></label>
-          <input type="number" id="reqSensitivity" step="0.01" min="0" max="1" value="0.75">
-        </div>
-      </div>
-      <div class="ri-routes">
-        <span style="font-size:11px;color:var(--muted)">候选路径（至少勾选1条）：</span>
-        <label><input type="checkbox" class="req-route" value="1" checked> route-1</label>
-        <label><input type="checkbox" class="req-route" value="2" checked> route-2</label>
-        <label><input type="checkbox" class="req-route" value="3" checked> route-3</label>
       </div>
       <div class="ri-actions">
         <button class="btn" id="reqSubmit">提交并求解</button>
@@ -821,7 +783,7 @@
           <span class="rec-title">任务一 · 四约束推荐</span>
           <span class="rec-tag">历史最相似样本约束</span>
         </div>
-        <div id="recConsBody" class="muted" style="font-size:11.5px">尚未生成推荐。<button class="btn ghost" id="recRefresh" style="margin-left:6px;padding:2px 9px;font-size:11px">生成推荐</button></div>
+        <div id="recConsBody" class="muted" style="font-size:11.5px">等待 60 帧初始化采集完成，采集完成后自动生成推荐。<button class="btn ghost" id="recRefresh" style="margin-left:6px;padding:2px 9px;font-size:11px">生成推荐</button></div>
       </div>
       <div class="rec-card rec-method" id="recMethodCard">
         <div class="rec-head">
@@ -829,6 +791,46 @@
           <span class="rec-tag">王博综合调度求解</span>
         </div>
         <div id="recMethodBody" class="muted" style="font-size:11.5px">等待任务一约束推荐结果…</div>
+      </div>
+    </div>
+
+    <!-- 电网原始数据案例库模式（synthetic）：八维邻接矩阵+状态矩阵 → 匹配 200 条历史案例 → 四维约束校验回退 → 五元组策略 -->
+    <div class="recommend" id="gridCaseWrap" style="margin:8px 0;border:1px solid var(--border);border-radius:8px;padding:8px">
+      <div class="rec-head" style="margin-bottom:6px">
+        <span class="rec-title">电网原始数据案例库 · 五元组策略推荐</span>
+        <span class="rec-tag">八维数据 · 200 条 · 王博求解 · 四维约束回退</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted-foreground);margin-bottom:6px">
+        输入为模拟电网八维状态（邻接矩阵 + 节点四时延：计算/通信/载荷处理/命令响应 + 链路四特征：上行/下行/时延/丢包）。匹配最相似历史样本，其五元组策略须满足由实时数据推导的四维约束（总时延/误差率/安全等级/数据类型），不满足则回退下一条最优样本，直到通过。
+      </div>
+      <div class="ri-grid" style="margin-bottom:6px">
+        <div class="ri-field"><label>历史案例数 <b>n</b></label><input type="number" id="gcCaseN" value="200" min="10" step="10"></div>
+        <div class="ri-field"><label>模拟种子 <b>seed</b></label><input type="number" id="gcSeed" value="20261209"></div>
+        <div class="ri-field"><label>实时数据种子</label><input type="number" id="gcRtSeed" value="12345"></div>
+        <div class="ri-field"><label>节点数 <b>n_nodes</b></label><input type="number" id="gcNodes" value="50" min="3" max="300"></div>
+      </div>
+      <div class="ri-actions" style="margin-bottom:6px">
+        <button class="btn" id="gcGenerate">生成实时数据并推荐策略</button>
+        <span id="gcStatus" class="muted" style="font-size:11.5px;margin-left:6px">首次生成 200 条约需 25~40 秒，之后为缓存命中。</span>
+      </div>
+      <div id="gcQuery" class="muted" style="font-size:11.5px"></div>
+      <div id="gcConstraint" class="muted" style="font-size:11.5px;margin-top:3px"></div>
+      <div id="gcResult" class="muted" style="font-size:11.5px;margin-top:4px"></div>
+      <div id="gcWang" class="muted" style="font-size:11.5px;margin-top:4px"></div>
+      <div id="gcCompare" class="muted" style="font-size:11.5px;margin-top:4px"></div>
+      <div id="gcFinal" class="muted" style="font-size:11.5px;margin-top:6px;font-weight:600"></div>
+      <div id="gcTrail" class="muted" style="font-size:11px;margin-top:3px;color:var(--orange)"></div>
+
+      <!-- 查看历史案例表格 + 策略产生流程（点击展开/折叠） -->
+      <div class="ri-actions" style="margin-top:8px">
+        <button class="btn ghost" id="gcToggleTable" style="font-size:11.5px;padding:2px 10px">查看历史案例表格</button>
+        <button class="btn ghost" id="gcToggleFlow" style="font-size:11.5px;padding:2px 10px">查看策略产生流程</button>
+      </div>
+      <div id="gcCaseTableWrap" style="display:none;margin-top:8px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:6px">
+        <table class="kb-table" id="gcCaseTable" style="font-size:10.5px;width:100%;border-collapse:collapse"></table>
+      </div>
+      <div id="gcFlowWrap" style="display:none;margin-top:8px;font-size:11.5px;line-height:1.7">
+        <div class="gc-flow" style="background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px"></div>
       </div>
     </div>
 
@@ -860,13 +862,6 @@
     <div class="decision" style="padding:6px 0 0" title="评分语义：objective_value = 知识库适配层加权评分（非目标函数值）；历史目标函数值以 reference_objective_value 标注，仅对比、不混算。solver = placeholder（占位算法，非最终方案）。">
       <div class="d-final" id="decisionBox"></div>
       <div class="kv" id="decisionKv"></div>
-    </div>
-
-    <div class="dual-cmp" id="dualCmp" style="margin-top:10px;border-top:1px dashed var(--line,#333)">
-      <div style="font-size:11.5px;font-weight:600;margin:8px 0 4px">双决策对比（原始样本 vs 加入反馈样本，各与综合调度对比）</div>
-      <div id="dualCmpBody" class="muted" style="font-size:11.5px">
-        未拉取后端结果。<button class="btn ghost" id="dualRefresh" style="margin-left:6px;padding:2px 9px;font-size:11px">刷新对比</button>
-      </div>
     </div>
   </div>
 </section>
@@ -1491,11 +1486,9 @@
     terminalFanout: $('#terminalFanout'), initTicks: $('#initTicks'),
     sampleEvery: $('#sampleEvery'), valSampleEvery: $('#sampleEveryVal'),
     schedPanel: $('#schedPanel'), schedToggle: $('#schedToggle'),
-    dualCmpBody: $('#dualCmpBody'), dualRefresh: $('#dualRefresh'),
     recConsBody: $('#recConsBody'), recMethodBody: $('#recMethodBody'), recRefresh: $('#recRefresh'),
     reqDataType: $('#reqDataType'), reqSecurity: $('#reqSecurity'),
-    reqDetect: $('#reqDetect'), reqRecover: $('#reqRecover'), reqDos: $('#reqDos'),
-    reqMaxDelay: $('#reqMaxDelay'), reqMaxError: $('#reqMaxError'), reqSensitivity: $('#reqSensitivity'),
+    reqMaxDelay: $('#reqMaxDelay'), reqMaxError: $('#reqMaxError'),
     reqSubmit: $('#reqSubmit'), reqResetDefault: $('#reqResetDefault'),
     kbNote: $('#kbNote'), atkNote: $('#atkNote'),
     valEdgeRatio: $('#edgeRatioVal'), valAvgDegree: $('#avgDegreeVal'), valMeshDensity: $('#meshDensityVal'),
@@ -2894,6 +2887,12 @@
       phases: ['kb']
     });
     renderPhase(); renderTimeline(); renderKB();
+    // 采集完成后自动触发历史样本推荐（任务一四约束 + 任务二五元组），
+    // 使任务一/二真正以本次 60 帧采集画像为输入。
+    fetchRecommend();
+    // 采集完成后自动触发知识库/综合调度对比（最优方案横幅），
+    // 使知识库列真正以本次 60 帧采集画像为输入。
+    fetchDualCompare();
   }
   /** 调度基线：由学习到的链路画像与拓扑结构导出，供 scoreCandidate 使用。 */
   function buildKBBaseline() {
@@ -3187,6 +3186,39 @@
     { route_algorithm_number: 3, name: 'route-3', node_sequence: ['a', 'd', 'b'] }
   ];
 
+  // 任务二「知识库自荐五元组」（kb_method）与「王博综合调度对照」（wang_method）均以
+  // 采集画像匹配的最佳历史样本 4 约束为输入。此处缓存 kb_method / wang_method 与最近
+  // 一次 /kb/schedule 数据：对比表知识库列复用 kb_method，王博列复用 /kb/schedule 的
+  // wang_view / external_decision（表单四元组驱动），两者输入口径刻意区分。
+  let lastKbMethod = null;
+  let lastWangMethod = null;
+  let lastScheduleData = null;
+
+  /** 从 60 帧初始化采集的统计量导出「采集画像」，供任务一/二作为真实输入。 */
+  function collectProfile() {
+    const edges = [];
+    const nodes = [];
+    S.edges.forEach(function (e) {
+      const es = S.edgeStats[edgeKey(e)];
+      if (!es || !es.delay.n) return;
+      edges.push({
+        delay_ms_mean: es.delay.mean,
+        delay_ms_sd: es.delay.stddev(),
+        loss_mean: es.loss.mean,
+        loss_sd: es.loss.stddev()
+      });
+    });
+    S.nodes.forEach(function (nd) {
+      const ns = S.nodeStats[nd.id];
+      if (!ns || !ns.comm.n) return;
+      nodes.push({
+        calc_ms_mean: ns.calc.mean, comm_ms_mean: ns.comm.mean,
+        payload_ms_mean: ns.payload.mean, cmd_ms_mean: ns.cmd.mean
+      });
+    });
+    return { edges: edges, nodes: nodes };
+  }
+
   /** 从「新情况输入」表单读取值，组装后端 requirement（含安全等级方向映射）。 */
   function collectRequirement() {
     // 安全等级：前后端已统一为「越小越安全」单一口径（g=1 最安全 / g=3 最不安全）。
@@ -3202,10 +3234,12 @@
       max_delay_s: parseFloat(els.reqMaxDelay.value),
       max_error_rate: parseFloat(els.reqMaxError.value),
       min_security_level: secMap[secSem],      // 越小越安全（高=1/中=2/低=3）
-      sensitivity: parseFloat(els.reqSensitivity.value),
-      anomaly_detection: parseInt(els.reqDetect.value, 10),
-      anomaly_recovery: parseInt(els.reqRecover.value, 10),
-      dos_detection: parseInt(els.reqDos.value, 10)
+      // 以下四个字段已从「新情况输入」表单移除（与综合调度四维度无关），
+      // 固定为样本76默认值，供后端知识库枚举/王博对照的固定约束使用，不影响综合调度四维度求解。
+      sensitivity: 0.75,
+      anomaly_detection: 2,
+      anomaly_recovery: 3,
+      dos_detection: 2
     };
   }
 
@@ -3218,8 +3252,20 @@
   }
 
   function fetchDualCompare(requirementOverride) {
-    els.dualCmpBody.innerHTML = '<span class="muted">正在请求后端 /kb/schedule …</span>';
+    // 知识库列以 60 帧采集数据为输入：采集完成前不请求、只显示等待；采集完成后自动请求。
+    if (!S.kbReady) {
+      if (els.bestBannerBody) els.bestBannerBody.innerHTML =
+        '<span class="muted">等待 60 帧初始化采集完成，采集完成后自动生成知识库与综合调度对比结果。</span>';
+      return;
+    }
+    if (els.bestBannerBody) els.bestBannerBody.innerHTML = '<span class="muted">正在请求后端 /kb/schedule …</span>';
     const requirement = requirementOverride || collectRequirement();
+    // 对比表两列（知识库 / 综合调度王博）的五元组均复用任务二 /kb/recommend 的结果
+    // （kb_method / wang_method，采集画像驱动），故此处 /kb/schedule 主要用于补充指标类
+    // 数据（总时延/执行/传输/误差/安全等级）。仍把采集统计量一并上报，供后端记录画像。
+    if (S.kbReady) {
+      requirement.collected_profile = collectProfile();
+    }
     const body = {
       requirement: requirement,
       path_candidates: collectRoutes()
@@ -3238,28 +3284,29 @@
           const data = json && json.data ? json.data : json;
           // 已返回真实对比结果（含 solution_comparison 或 dual_comparison 的判定）→ 正常渲染
           if (data && (data.solution_comparison || data.dual_comparison)) {
-            renderDualCompare(data);
+            lastScheduleData = data;
+            renderBestBanner(data);
             return;
           }
           // 返回了数据但没有对比结果（王博尚未就绪）→ 若还有重试次数则稍后重试
           if (attempt < maxRetries) {
             attempt++;
-            els.dualCmpBody.innerHTML =
+            if (els.bestBannerBody) els.bestBannerBody.innerHTML =
               '<span class="muted">后端已响应，但综合调度对比结果尚未就绪，正在重试（' + attempt + '/' + maxRetries + '）…</span>';
             setTimeout(doFetch, 800);
             return;
           }
-          renderDualCompare(data);
+          renderBestBanner(data);
         })
         .catch(function () {
           if (attempt < maxRetries) {
             attempt++;
-            els.dualCmpBody.innerHTML =
+            if (els.bestBannerBody) els.bestBannerBody.innerHTML =
               '<span class="muted">后端服务尚未就绪，正在重试（' + attempt + '/' + maxRetries + '）…请保持「启动知识库.bat」窗口开启。</span>';
             setTimeout(doFetch, 800);
             return;
           }
-          els.dualCmpBody.innerHTML =
+          if (els.bestBannerBody) els.bestBannerBody.innerHTML =
             '<span class="muted">后端未启动（127.0.0.1:8710）。请双击「启动知识库.bat」启动服务后再刷新对比。</span>';
           if (els.bbSolver) { els.bbSolver.textContent = '求解器：未接入（后端未启动）'; els.bbSolver.classList.add('placeholder'); }
           if (els.bestBannerBody) els.bestBannerBody.innerHTML =
@@ -3272,10 +3319,23 @@
   /* ---------- 历史样本推荐（任务一：四约束推荐 / 任务二：五元组方法推荐） ---------- */
   /** 从「新情况输入」表单取当前目标电网画像，请求 /kb/recommend 生成两个推荐。 */
   function fetchRecommend() {
+    // 知识库任务一/二以 60 帧采集数据为输入：采集完成前不请求、只显示等待。
+    if (!S.kbReady) {
+      els.recConsBody.innerHTML =
+        '<span class="muted">等待 60 帧初始化采集完成，采集完成后自动生成四约束推荐。</span>';
+      els.recMethodBody.innerHTML =
+        '<span class="muted">等待任务一约束推荐结果…（采集完成后自动生成）</span>';
+      return;
+    }
     els.recConsBody.innerHTML = '<span class="muted">正在请求后端 /kb/recommend …</span>';
     els.recMethodBody.innerHTML = '<span class="muted">等待任务一约束推荐结果…</span>';
     const req = collectRequirement();
     const body = { requirement: req };
+    // 若已完成 60 帧初始化采集，把采集统计量一并上报，任务一/二将真正以采集数据为输入
+    // （后端用 profile_from_collected 映射为查询画像五元组，匹配 100 条历史样本）。
+    if (S.kbReady) {
+      body.requirement.collected_profile = collectProfile();
+    }
     const maxRetries = 20;
     let attempt = 0;
     const doFetch = function () {
@@ -3319,6 +3379,12 @@
   function renderRecommend(data) {
     const t1 = data.task1 || {};
     const t2 = data.task2 || {};
+
+    // 任务二「知识库自荐五元组」与「王博综合调度对照」与对比表两列同源（采集画像驱动、
+    // 匹配历史样本后给出五维输出）。缓存 kb_method 与 wang_method，供 renderBestBanner
+    // 两列复用；写入后若对比表已渲染，则用缓存数据重渲染。
+    lastKbMethod = (t2.kb_method && t2.kb_method.encryption != null) ? t2.kb_method : (t2.method && t2.method.encryption != null ? t2.method : null);
+    lastWangMethod = (t2.wang_method && t2.wang_method.encryption != null) ? t2.wang_method : null;
 
     // —— 任务一：四约束推荐 ——
     let consHtml = '';
@@ -3387,21 +3453,32 @@
           methodHtml += '<div class="rec-src">王博对照未返回（' +
             String((t2.wang && t2.wang.error) || '依赖缺失或不可行') + '）。</div>';
         }
-        // 历史选择基线：60 帧随机约束 → multi_object 求解 → det/rec/dos 最频档位
-        const hb = t2.history_choice_baseline;
-        if (hb) {
+        // 任务二「最终最优」：知识库自荐五元组 vs 王博对照五元组的对称熵权判定。
+        // 两者输入刻意不同（知识库=采集画像，王博=任务一约束），结论动态显示 + 可信度等级。
+        const mc = t2.method_comparison;
+        if (mc) {
+          const confLabel = { high: '高差距', medium: '中差距', low: '低差距' };
+          const conf = confLabel[mc.confidence] || '低差距';
+          let winnerName = '—';
+          if (mc.winner === 'knowledge_base') winnerName = '知识库';
+          else if (mc.winner === 'wang') winnerName = '王博';
+          else if (mc.winner === 'tie') winnerName = '持平';
+          else if (mc.winner === 'infeasible') winnerName = '无可行解';
           methodHtml +=
-            '<div class="rec-method-head" style="margin-top:8px"><b>历史选择基线</b>（60 帧虚拟采集，对齐综合调度）</div>' +
-            '<div class="rec-method-tuple">' +
-            '<span class="rt"><span class="rk">检测</span><span class="rv">' + (hb.det_mode != null ? hb.det_mode : '—') + '</span></span>' +
-            '<span class="rt"><span class="rk">恢复</span><span class="rv">' + (hb.rec_mode != null ? hb.rec_mode : '—') + '</span></span>' +
-            '<span class="rt"><span class="rk">DoS</span><span class="rv">' + (hb.dos_mode != null ? hb.dos_mode : '—') + '</span></span>' +
-            '</div>' +
-            '<div class="rec-src">' + hb.feasible_frames + ' / ' + hb.frames + ' 帧可行；每帧随机 4 约束用 multi_object 求解，取检测/恢复/DoS 最频档位作为历史选择基线（对齐综合调度选型口径，非启发式映射）。</div>';
+            '<div class="rec-method-head" style="margin-top:8px"><b>最终最优</b></div>' +
+            '<div class="rec-method-final"><span class="bb-winner-name">' + winnerName + '</span>' +
+            '<span class="bb-confidence">' + conf + '</span></div>' +
+            '<div class="rec-src">' + String(mc.reason || '') + '</div>';
         }
       }
     }
     els.recMethodBody.innerHTML = methodHtml;
+
+    // 若对比表（最优方案横幅）已渲染完成，用缓存的最新 kb_method 刷新知识库列
+    // （王博列始终以 lastScheduleData 的表单四元组结果为准，不随任务二变化）。
+    if (lastScheduleData && (lastKbMethod || lastWangMethod)) {
+      renderBestBanner(lastScheduleData);
+    }
   }
 
   /** 回填样本76默认值到输入表单。 */
@@ -3409,68 +3486,11 @@
     if (!els.reqDataType) return;
     els.reqDataType.value = '2';
     els.reqSecurity.value = 'high';      // 样本76 min_security_level=1 → 越小越安全口径下 g=1 最安全，对应「高(严格)」
-    els.reqDetect.value = '2';
-    els.reqRecover.value = '3';
-    els.reqDos.value = '2';
     els.reqMaxDelay.value = 1.154;
     els.reqMaxError.value = 0.067;
-    els.reqSensitivity.value = 0.75;
-    document.querySelectorAll('.req-route').forEach(function (cb) { cb.checked = true; });
   }
 
-  function renderDualCompare(data) {
-    const dc = data && data.dual_comparison;
-    // 无可行解：后端 ok=false，best=null、王博无解；不得把 final_winner 误渲染成「综合调度最优」。
-    if (data && data.ok === false) {
-      els.dualCmpBody.innerHTML =
-        '<span class="muted">无可行解：当前需求约束下没有任何候选能满足（详见下方「最优方案」区提示），请调整「新情况输入」后重新提交。</span>';
-      renderBestBanner(data);
-      return;
-    }
-    if (!dc) {
-      els.dualCmpBody.innerHTML = '<span class="muted">后端未返回 dual_comparison（可能未接入双决策对比）。</span>';
-      renderBestBanner(data);
-      return;
-    }
-    const esc = function (s) { return String(s == null ? '—' : s); };
-    const dec = function (v) {
-      return '<div class="dc-card">' +
-        '<div class="dc-title">' + esc(v.label) + '</div>' +
-        '<div class="dc-row">加密：<b>' + esc(v.encryption_name || ('enc-' + v.encryption_no)) + '</b>（等级 ' + esc(v.security_level) + '）</div>' +
-        '<div class="dc-row">路由：<b>' + esc(v.route) + '</b></div>' +
-        '<div class="dc-row">执行时延：' + (v.execution_delay_s == null ? '—' : v.execution_delay_s.toFixed(6) + ' s') + '</div>' +
-        '<div class="dc-row">传输时延：' + (v.transmission_delay_s == null ? '—' : v.transmission_delay_s.toFixed(8) + ' s') + '</div>' +
-        '<div class="dc-row">误差率：' + (v.error_rate == null ? '—' : v.error_rate.toFixed(6)) + '</div>' +
-        '</div>';
-    };
-    const winnerName = { knowledge_base_original: '知识库原始决策', knowledge_base_feedback: '知识库加反馈决策', wang: '综合调度（王博）', infeasible: '无可行解' };
-    const effectName = { unchanged: '决策未变', changed: '决策改变', no_feedback: '无反馈样本' };
-
-    let html = '<div class="dc-grid">';
-    html += dec(dc.decision_a || { label: '知识库原始决策' });
-    html += dec(dc.decision_b || { label: '知识库加反馈决策' });
-    html += '</div>';
-    html += '<div class="dc-final">';
-    html += '<div class="dc-row"><b>反馈样本数</b>：' + esc(dc.feedback_count) + ' 条　<b>反馈效果</b>：' + (effectName[dc.feedback_effect] || dc.feedback_effect) + '</div>';
-    html += '<div class="dc-row"><b>最终最优</b>：<span class="d-winner">' + (winnerName[dc.final_winner] || dc.final_winner) + '</span></div>';
-    html += '</div>';
-    // 逐维度理由 + 最终结论（说明性文字）→ 移入悬停提示，不常驻展示
-    const hoverNotes = [];
-    if (dc.final_reason) hoverNotes.push('最终结论：' + dc.final_reason);
-    // 逐维度理由（以决策 A 的 solution_comparison.deltas 为例展示）
-    const deltas = (dc.decision_a && dc.decision_a.solution_comparison && dc.decision_a.solution_comparison.deltas) || [];
-    if (deltas.length) {
-      deltas.forEach(function (d) {
-        const b = d.better === 'wang' ? '综合调度' : d.better === 'kb' ? '知识库' : (d.better === 'not_compared' ? '不判优' : '—');
-        hoverNotes.push(d.dimension + '：知识库 ' + d.kb + ' vs 综合调度 ' + d.wang + '（' + b + '）' + (d.reason ? ' ' + d.reason : ''));
-      });
-    }
-    els.dualCmpBody.innerHTML = html;
-    els.dualCmpBody.title = hoverNotes.join('\n');
-    renderBestBanner(data);
-  }
-
-  /* 最优方案横幅：醒目展示「接入的综合调度算法 + 三方案对比 + 最优结果与理由」。
+  /* 最优方案横幅：醒目展示「接入的综合调度算法 + 知识库（采集画像）/ 综合调度（王博）两列对比与最优结果」。
      数据来源：data = /kb/schedule 的 data（含 external_decision / solution_comparison / dual_comparison）。 */
   function renderBestBanner(data) {
     data = data || {};
@@ -3541,32 +3561,69 @@
     const dc = data.dual_comparison;
     const ed = data.external_decision || {};
     const sc = data.solution_comparison || {};
-    const wangView = sc.wang_view || {};
-    // 三列：知识库原始(A)、知识库加反馈(B)、综合调度(王博)
-    const decA = (dc && dc.decision_a) || {};
-    const decB = (dc && dc.decision_b) || {};
-    const winnerKey = dc ? dc.final_winner : null;
-    const winnerName = { knowledge_base_original: '知识库原始决策', knowledge_base_feedback: '知识库加反馈决策', wang: '综合调度（王博）', infeasible: '无可行解' };
+    // 综合调度（王博）列：五元组与任务二「王博综合调度对照」（wang_method）同源——
+    // 都以采集画像匹配的最佳历史样本 4 约束为输入。优先用缓存的 wang_method（字段名
+    // encryption/routing），其次回退 solution_comparison.wang_view（字段名
+    // encryption_no/route_algorithm_number，表单四维度驱动）。指标（总时延/执行/传输/
+    // 误差/安全等级）wang_method 不产出，仍回退 wang_view / external_decision。
+    // 综合调度（王博）列 = 表单四元组（「新情况输入」自填）驱动的王博求解结果，与任务二的
+    // wang_method（任务一约束驱动）刻意分开。五元组（加密/检测/恢复/DoS/路由）以
+    // solution_comparison.wang_view 为准（字段名 encryption_no/route_algorithm_number），
+    // 缺项回退 external_decision；指标类同样优先 wang_view、回退 external_decision。
+    const rawWangView = sc.wang_view || {};
+    const wangView = {
+      encryption_no: rawWangView.encryption_no != null ? rawWangView.encryption_no : ed.encryption_no,
+      encryption_name: rawWangView.encryption_name != null ? rawWangView.encryption_name : ed.encryption_name,
+      anomaly_detection: rawWangView.anomaly_detection != null ? rawWangView.anomaly_detection : ed.anomaly_detection,
+      anomaly_recovery: rawWangView.anomaly_recovery != null ? rawWangView.anomaly_recovery : ed.anomaly_recovery,
+      dos_detection: rawWangView.dos_detection != null ? rawWangView.dos_detection : ed.dos_detection,
+      route_algorithm_number: rawWangView.route_algorithm_number != null ? rawWangView.route_algorithm_number : ed.route_algorithm_number,
+      route: rawWangView.route != null ? rawWangView.route : (ed.route_algorithm_number != null ? 'route-' + ed.route_algorithm_number : null),
+      algorithm_selection: rawWangView.algorithm_selection || ed.algorithm_selection || {},
+      total_delay_s: rawWangView.total_delay_s != null ? rawWangView.total_delay_s : ed.total_delay_s,
+      execution_delay_s: rawWangView.execution_delay_s != null ? rawWangView.execution_delay_s : ed.execution_delay_s,
+      transmission_delay_s: rawWangView.transmission_delay_s != null ? rawWangView.transmission_delay_s : ed.transmission_delay_s,
+      error_rate: rawWangView.error_rate != null ? rawWangView.error_rate : ed.error_rate,
+      security_level: rawWangView.security_level != null ? rawWangView.security_level : ed.security_level,
+    };
+    // 知识库（原始）列：与任务二「知识库自荐五元组」同源——采集画像驱动、匹配历史样本后给出五维输出。
+    // 优先用缓存的任务二 kb_method（字段名 encryption/routing），其次回退 dual_comparison.decision_a
+    // 或 solution_comparison.kb_view（字段名 encryption_no/route_algorithm_number）。
+    const rawKb = lastKbMethod || (dc && dc.decision_a) || sc.kb_view || {};
+    const kbView = (lastKbMethod != null) ? {
+      encryption_no: rawKb.encryption,
+      encryption_name: rawKb.encryption_name,
+      anomaly_detection: rawKb.anomaly_detection,
+      anomaly_recovery: rawKb.anomaly_recovery,
+      dos_detection: rawKb.dos_detection,
+      route_algorithm_number: rawKb.routing,
+      route: rawKb.routing != null ? 'route-' + rawKb.routing : null,
+      total_delay_s: rawKb.total_delay_s,
+      execution_delay_s: rawKb.execution_delay_s,
+      transmission_delay_s: rawKb.transmission_delay_s,
+      error_rate: rawKb.error_rate,
+      security_level: rawKb.security_level,
+      objective_value: rawKb.objective_value,
+    } : rawKb;
 
     const wv = function (k) { return wangView[k] != null ? wangView[k] : ed[k]; };
-    // 王博五元组选型（algorithm_selection 里有完整五元组；缺项回退 external_decision）
-    const wSel = wangView.algorithm_selection || ed.algorithm_selection || {};
-    const wDet = wSel.anomaly_detection, wRec = wSel.anomaly_recovery, wDos = wSel.dos_detection;
+    const kv = function (k) { return kbView[k] != null ? kbView[k] : null; };
+    // 王博五元组选型（algorithm_selection 里有完整五元组；缺项回退 wangView 自身字段）
+    const wSel = wangView.algorithm_selection || {};
+    const wDet = wSel.anomaly_detection != null ? wSel.anomaly_detection : wangView.anomaly_detection;
+    const wRec = wSel.anomaly_recovery != null ? wSel.anomaly_recovery : wangView.anomaly_recovery;
+    const wDos = wSel.dos_detection != null ? wSel.dos_detection : wangView.dos_detection;
 
-    // 对比表：以综合调度（王博）为基准对齐。
-    // 数据源（权威，来自后端）：
-    //   decA/decB = dual_comparison.decision_a/b（知识库原始/加反馈）
-    //   wangView  = solution_comparison.wang_view（王博）
-    //   deltas    = solution_comparison.deltas（后端逐维度 better 判定）
-    //   selAlign  = solution_comparison.selection_alignment（选型是否对齐王博）
-    const selAlign = sc.selection_alignment || {};
+    // 对比表：知识库（原始）列 vs 综合调度（王博）列。
+    // 数据源（权威）：知识库列 = 任务二 kb_method（采集画像匹配最佳历史样本 4 约束驱动），
+    // 王博列 = 表单四元组（「新情况输入」自填）驱动的王博求解结果 wang_view/external_decision。
     const wangEnc = { encryption_no: wv('encryption_no'), encryption_name: wv('encryption_name') };
-    const wangRoute = { route: wv('route') };
+    const kbEnc = { encryption_no: kv('encryption_no'), encryption_name: kv('encryption_name') };
 
     // 空值 → 展示「没有内容的原因」，不显示无意义的横线。
     const whyEmpty = function (kind, field) {
       if (kind === 'wang') return '王博算法未返回「' + field + '」';
-      if (kind === 'kb') return '知识库侧「' + field + '」缺失（来源档案无此值）';
+      if (kind === 'kb') return '知识库（任务二五元组）未产出「' + field + '」';
       return '无数据';
     };
     const numCell = function (v, digits, suffix, kind, field) {
@@ -3578,63 +3635,49 @@
       if (n == null) return '<span class="empty">' + whyEmpty(kind, '加密算法') + '</span>';
       return '算法' + esc(n) + '（enc-' + esc(n) + '）';
     };
-    const secCell = function (v, kind) {
-      if (!v || v.security_level == null) return '<span class="empty">' + whyEmpty(kind, '安全等级') + '</span>';
-      return esc(v.security_level) + '（越小越安全）';
-    };
     const secW = function () {
       const s = wv('security_level');
       if (s == null) return '<span class="empty">' + whyEmpty('wang', '安全等级') + '</span>';
       return esc(s) + '（越小越安全）';
     };
-    const routeCell = function (v, kind) {
-      if (!v) return '<span class="empty">' + whyEmpty(kind, '路由') + '</span>';
-      if (v.route) return esc(v.route);
-      if (v.route_algorithm_number != null) return 'route-' + esc(v.route_algorithm_number);
-      return '<span class="empty">' + whyEmpty(kind, '路由') + '</span>';
+    const secK = function () {
+      const s = kv('security_level');
+      if (s == null) return '<span class="empty">' + whyEmpty('kb', '安全等级') + '</span>';
+      return esc(s) + '（越小越安全）';
     };
     const intCell = function (v, kind, field) {
       if (v == null) return '<span class="empty">' + whyEmpty(kind, field) + '</span>';
       return esc(v);
     };
-
-    // 后端 deltas 的权威判定映射（谁更优列直接读后端，不在前端重算）
-    const deltaMap = {};
-    (sc.deltas || []).forEach(function (d) { deltaMap[d.dimension] = d; });
-    const betterCell = function (dim, kind) {
-      const d = deltaMap[dim];
-      if (!d) return '<span class="empty">后端未返回该维度判定</span>';
-      if (d.better === 'unknown') return '<span class="empty">' + esc(d.reason || '任一方缺失，不判定') + '</span>';
-      if (d.is_component) return '<span class="muted">分项（计入统一总时延）</span>';
-      if (d.better === 'kb') return '<span class="kb-win">知识库更优</span>';
-      if (d.better === 'wang') return '<span class="wang-win">综合调度更优</span>';
-      return '<span class="tie">持平</span>';
+    const routeK = function () {
+      if (kbView.route) return esc(kbView.route);
+      if (kbView.route_algorithm_number != null) return 'route-' + esc(kbView.route_algorithm_number);
+      return '<span class="empty">' + whyEmpty('kb', '路由') + '</span>';
     };
-
-    // 选型对齐列（以王博为基准）
-    const alignCell = function (key, label) {
-      const a = selAlign[key];
-      if (!a) return '<span class="empty">后端未返回对齐信息</span>';
-      if (a.aligned) return '<span class="tie">一致</span>';
-      return '<span class="wang-win">不一致（知识库 ' + esc(a.kb == null ? '—' : a.kb) + ' ≠ 王博 ' + esc(a.wang == null ? '—' : a.wang) + '）</span>';
+    const routeW = function () {
+      const r = wv('route');
+      if (r != null) return esc(r);
+      const rn = wv('route_algorithm_number');
+      if (rn != null) return 'route-' + esc(rn);
+      return '<span class="empty">' + whyEmpty('wang', '路由') + '</span>';
     };
 
     const rows = [
-      ['加密算法', encCell(decA, 'kb'), encCell(decB, 'kb'), encCell(wangEnc, 'wang'), alignCell('encryption', '加密算法')],
-      ['异常检测', intCell(decA.anomaly_detection, 'kb', '异常检测'), intCell(decB.anomaly_detection, 'kb', '异常检测'), intCell(wDet, 'wang', '异常检测'), alignCell('anomaly_detection', '异常检测')],
-      ['异常恢复', intCell(decA.anomaly_recovery, 'kb', '异常恢复'), intCell(decB.anomaly_recovery, 'kb', '异常恢复'), intCell(wRec, 'wang', '异常恢复'), alignCell('anomaly_recovery', '异常恢复')],
-      ['DoS 检测', intCell(decA.dos_detection, 'kb', 'DoS检测'), intCell(decB.dos_detection, 'kb', 'DoS检测'), intCell(wDos, 'wang', 'DoS检测'), alignCell('dos_detection', 'DoS检测')],
-      ['路由', routeCell(decA, 'kb'), routeCell(decB, 'kb'), routeCell(wangRoute, 'wang'), alignCell('routing', '路由')],
-      ['统一总时延 total_delay_s', numCell(decA.total_delay_s, 8, 's', 'kb', '统一总时延'), numCell(decB.total_delay_s, 8, 's', 'kb', '统一总时延'), numCell(wv('total_delay_s'), 8, 's', 'wang', '统一总时延'), betterCell('total_delay_s')],
-      ['执行时延 execution_delay_s', numCell(decA.execution_delay_s, 6, 's', 'kb', '执行时延'), numCell(decB.execution_delay_s, 6, 's', 'kb', '执行时延'), numCell(wv('execution_delay_s'), 6, 's', 'wang', '执行时延'), betterCell('execution_delay_s')],
-      ['传输时延 transmission_delay_s', numCell(decA.transmission_delay_s, 8, 's', 'kb', '传输时延'), numCell(decB.transmission_delay_s, 8, 's', 'kb', '传输时延'), numCell(wv('transmission_delay_s'), 8, 's', 'wang', '传输时延'), betterCell('transmission_delay_s')],
-      ['误差率 error_rate', numCell(decA.error_rate, 6, '', 'kb', '误差率'), numCell(decB.error_rate, 6, '', 'kb', '误差率'), numCell(wv('error_rate'), 6, '', 'wang', '误差率'), betterCell('error_rate')],
-      ['安全等级 security_level', secCell(decA, 'kb'), secCell(decB, 'kb'), secW(), betterCell('security_level')],
+      ['加密算法', encCell(kbEnc, 'kb'), encCell(wangEnc, 'wang')],
+      ['异常检测', intCell(kv('anomaly_detection'), 'kb', '异常检测'), intCell(wDet, 'wang', '异常检测')],
+      ['异常恢复', intCell(kv('anomaly_recovery'), 'kb', '异常恢复'), intCell(wRec, 'wang', '异常恢复')],
+      ['DoS 检测', intCell(kv('dos_detection'), 'kb', 'DoS检测'), intCell(wDos, 'wang', 'DoS检测')],
+      ['路由', routeK(), routeW()],
+      ['统一总时延 total_delay_s', numCell(kv('total_delay_s'), 8, 's', 'kb', '统一总时延'), numCell(wv('total_delay_s'), 8, 's', 'wang', '统一总时延')],
+      ['执行时延 execution_delay_s', numCell(kv('execution_delay_s'), 6, 's', 'kb', '执行时延'), numCell(wv('execution_delay_s'), 6, 's', 'wang', '执行时延')],
+      ['传输时延 transmission_delay_s', numCell(kv('transmission_delay_s'), 8, 's', 'kb', '传输时延'), numCell(wv('transmission_delay_s'), 8, 's', 'wang', '传输时延')],
+      ['误差率 error_rate', numCell(kv('error_rate'), 6, '', 'kb', '误差率'), numCell(wv('error_rate'), 6, '', 'wang', '误差率')],
+      ['安全等级 security_level', secK(), secW()],
     ];
 
-    let cmpHtml = '<table class="bb-cmp-table"><thead><tr><th>维度</th><th>知识库（原始）</th><th>知识库（加反馈）</th><th>综合调度（王博）</th><th>对齐 / 谁更优</th></tr></thead><tbody>';
+    let cmpHtml = '<table class="bb-cmp-table"><thead><tr><th>维度</th><th>知识库（采集画像）</th><th>综合调度（王博）</th></tr></thead><tbody>';
     rows.forEach(function (r) {
-      cmpHtml += '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td><td>' + r[3] + '</td><td>' + r[4] + '</td></tr>';
+      cmpHtml += '<tr><td>' + esc(r[0]) + '</td><td>' + r[1] + '</td><td>' + r[2] + '</td></tr>';
     });
     cmpHtml += '</tbody></table>';
     // 熵权权重 + 统一效用得分 + 对比说明 → 移入悬停提示，不在主视觉区常驻展示
@@ -3646,65 +3689,52 @@
         (scWeights ? Object.keys(scWeights).map(function (k) { return k + '=' + scWeights[k]; }).join('、') : '—') +
         (scUtility ? '；统一效用得分：知识库 ' + (scUtility.kb != null ? scUtility.kb : '—') + ' vs 综合调度 ' + (scUtility.wang != null ? scUtility.wang : '—') + '（越低越优）' : ''));
     }
-    cmpNotes.push('说明：以综合调度（王博）为基准逐项对齐；「谁更优」列直接采用后端逐维度判定（统一总时延/误差率/安全等级为胜负判定维度，执行时延/传输时延为统一总时延的分项、不独立判定）。知识库侧「异常检测/恢复/DoS」为需求固定约束值，王博侧为五元组全局优化结果；误差率按「检测×恢复」反查同一组合表，与加密/路由无关；统一总时延按王博同源五环节公式显式加总；安全等级方向已统一为「越小越安全」；权重由熵权法从两方案数据导出，非等权数票。');
+    cmpNotes.push('说明：知识库（采集画像）列与任务二「知识库自荐五元组」同源（60 帧初始化采集画像为输入，匹配最相似历史样本得到 4 约束，由知识库五维枚举打分给出五元组）；综合调度（王博）列以「新情况输入」表单四元组为输入，由王博 0/1 整数规划给出五元组（加密/检测/恢复/DoS/路由）。误差率按「检测×恢复」反查组合表；统一总时延按王博同源五环节公式显式加总；安全等级方向为「越小越安全」；两列各自按其设计输入口径求解，公平对照。');
     let body = cmpHtml;
 
-    // 最终结论 + 理由
+    // 最终结论 + 理由：按 solution_comparison.winner 动态显示（知识库 vs 王博），
+    // 并挂 solution_comparison.confidence 可信度等级（与判定算法同源）。
+    const confLabel = { high: '高差距', medium: '中差距', low: '低差距' };
     let finalHtml = '';
-    if (dc && dc.final_winner) {
-      const w = winnerName[dc.final_winner] || dc.final_winner;
-      finalHtml += '<div class="bb-final">最终最优：<span class="bb-winner-name">' + esc(w) + '</span>';
-      // 最终结论理由（说明性文字）移入悬停提示，不常驻展示
-      if (dc.final_reason) cmpNotes.push('最终结论：' + dc.final_reason);
-      finalHtml += '</div>';
-    } else if (sc.reason) {
-      finalHtml += '<div class="bb-final">' + esc(sc.reason) + '</div>';
+    const scWinner = sc.winner;               // 可能值 knowledge_base | wang | tie
+    const scConf = confLabel[sc.confidence] || '低差距';
+    const isInfeasible = scWinner == null && (data.ok === false);
+    if (isInfeasible) {
+      finalHtml += '<div class="bb-final">最终最优：<span class="bb-winner-name">无可行解</span></div>';
+      if (dc && dc.final_reason) cmpNotes.push('最终结论：' + dc.final_reason);
     } else {
-      finalHtml += '<div class="bb-final bb-reason">等待后端返回综合调度对比结果 …</div>';
+      const winnerName = (scWinner === 'knowledge_base') ? '知识库'
+        : (scWinner === 'wang' ? '综合调度（王博）'
+        : (scWinner === 'tie' ? '持平' : '综合调度（王博）'));
+      finalHtml += '<div class="bb-final">最终最优：<span class="bb-winner-name">' + winnerName +
+        '</span><span class="bb-confidence">' + scConf + '</span></div>';
+      if (sc.reason) cmpNotes.push('最终结论：' + sc.reason);
+      else if (dc && dc.final_reason) cmpNotes.push('最终结论：' + dc.final_reason);
     }
     body += finalHtml;
 
     // 最优方案如何实施
-    body += renderImplPlan(winnerKey, decA, decB, wangView, ed);
+    body += renderImplPlan(wangView, ed);
 
     if (els.bestBannerBody) els.bestBannerBody.innerHTML = body;
     // 对比说明（熵权权重 + 说明长句）挂到最优方案横幅的悬停提示，不常驻展示
     if (els.bestBanner) els.bestBanner.title = cmpNotes.join('\n');
   }
 
-  /* 最优方案如何实施：把最终最优方案的五元组 + 指标组合成一句可执行说明 */
-  function renderImplPlan(winnerKey, decA, decB, wangView, ed) {
+  /* 最优方案如何实施：把综合调度（王博）最终方案的五元组 + 指标组合成一句可执行说明 */
+  function renderImplPlan(wangView, ed) {
     const wSel = wangView.algorithm_selection || ed.algorithm_selection || {};
-    const pick = function (d) {
-      return {
-        enc: (d && d.encryption_no != null) ? ('算法' + d.encryption_no) : '—',
-        det: (d && d.anomaly_detection != null) ? d.anomaly_detection : '—',
-        rec: (d && d.anomaly_recovery != null) ? d.anomaly_recovery : '—',
-        dos: (d && d.dos_detection != null) ? d.dos_detection : '—',
-        route: (d && d.route) ? d.route : '—',
-        exec: (d && d.execution_delay_s != null) ? (Number(d.execution_delay_s).toFixed(6) + 's') : '—',
-        trans: (d && d.transmission_delay_s != null) ? (Number(d.transmission_delay_s).toFixed(8) + 's') : '—',
-      };
+    const p = {
+      enc: (wangView.encryption_no != null || ed.encryption_no != null) ? ('算法' + (wangView.encryption_no != null ? wangView.encryption_no : ed.encryption_no)) : '—',
+      det: wangView.anomaly_detection != null ? wangView.anomaly_detection : (wSel.anomaly_detection != null ? wSel.anomaly_detection : '—'),
+      rec: wangView.anomaly_recovery != null ? wangView.anomaly_recovery : (wSel.anomaly_recovery != null ? wSel.anomaly_recovery : '—'),
+      dos: wangView.dos_detection != null ? wangView.dos_detection : (wSel.dos_detection != null ? wSel.dos_detection : '—'),
+      route: wangView.route || ed.route || '—',
+      exec: (wangView.execution_delay_s != null || ed.execution_delay_s != null) ? (Number(wangView.execution_delay_s != null ? wangView.execution_delay_s : ed.execution_delay_s).toFixed(6) + 's') : '—',
+      trans: (wangView.transmission_delay_s != null || ed.transmission_delay_s != null) ? (Number(wangView.transmission_delay_s != null ? wangView.transmission_delay_s : ed.transmission_delay_s).toFixed(8) + 's') : '—',
     };
-    let p, name;
-    if (winnerKey === 'knowledge_base_original') { p = pick(decA); name = '知识库原始决策'; }
-    else if (winnerKey === 'knowledge_base_feedback') { p = pick(decB); name = '知识库加反馈决策'; }
-    else if (winnerKey === 'wang') {
-      p = {
-        enc: (wangView.encryption_no != null || ed.encryption_no != null) ? ('算法' + (wangView.encryption_no != null ? wangView.encryption_no : ed.encryption_no)) : '—',
-        det: wSel.anomaly_detection != null ? wSel.anomaly_detection : '—',
-        rec: wSel.anomaly_recovery != null ? wSel.anomaly_recovery : '—',
-        dos: wSel.dos_detection != null ? wSel.dos_detection : '—',
-        route: wangView.route || ed.route || '—',
-        exec: (wangView.execution_delay_s != null || ed.execution_delay_s != null) ? (Number(wangView.execution_delay_s != null ? wangView.execution_delay_s : ed.execution_delay_s).toFixed(6) + 's') : '—',
-        trans: (wangView.transmission_delay_s != null || ed.transmission_delay_s != null) ? (Number(wangView.transmission_delay_s != null ? wangView.transmission_delay_s : ed.transmission_delay_s).toFixed(8) + 's') : '—',
-      };
-      name = '综合调度（王博）';
-    } else if (winnerKey === 'infeasible') {
-      return '<div class="bb-impl"><b>最优方案如何实施</b>：<span class="muted">当前需求约束下无可行解，知识库与综合调度均未产出可选方案，无法给出实施建议；请放宽约束后重试。</span></div>';
-    } else { return ''; }
 
-    return '<div class="bb-impl"><b>最优方案如何实施</b>：采用 <b>' + name + '</b> 给出的方案 —— ' +
+    return '<div class="bb-impl"><b>最优方案如何实施</b>：采用 <b>综合调度（王博）</b> 给出的方案 —— ' +
       '加密算法 <b>' + p.enc + '</b>、异常检测 <b>' + p.det + '</b>、异常恢复 <b>' + p.rec + '</b>、' +
       'DoS 检测 <b>' + p.dos + '</b>、路由 <b>' + p.route + '</b>；' +
       '对应执行时延 <b>' + p.exec + '</b>、传输时延 <b>' + p.trans + '</b>。' +
@@ -4140,8 +4170,6 @@
         try { renderWave(); } catch (err) {}
       });
     })();
-    // 双决策对比：刷新按钮 + 首次自动拉取
-    els.dualRefresh.addEventListener('click', fetchDualCompare);
     // 新情况输入面板：提交求解 + 回填默认值
     if (els.reqSubmit) els.reqSubmit.addEventListener('click', function () {
       const req = collectRequirement();
@@ -4159,8 +4187,369 @@
       fetchRecommend();
     });
     if (els.recRefresh) els.recRefresh.addEventListener('click', fetchRecommend);
+    // —— 案例库：历史案例表格 + 策略产生流程的缓存与渲染 ——
+    let GC_LIB = [];          // 200 条案例精简清单（case_library_summary）
+    let GC_DERIVED = null;    // 当前实时数据推导的四维约束
+    let GC_CASE = null;       // 匹配到的案例 id
+    let GC_SIM = null;        // 相似度匹配方法元信息（多距离熵权融合）
+    let GC_FINAL = null;      // 最终融合决策（两路一致/不一致熵权选优）
+    function renderGcCaseTable() {
+      const wrap = $('#gcCaseTableWrap');
+      const tbl = $('#gcCaseTable');
+      if (!wrap || !tbl) return;
+      if (!GC_LIB || !GC_LIB.length) {
+        tbl.innerHTML = '<tr><td style="padding:6px;color:var(--muted)">暂无案例数据，请先点「生成实时数据并推荐策略」。</td></tr>';
+        return;
+      }
+      const hdr = ['案例ID', '节点', '链路', '类型', '总时延上限(s)', '误差率上限', '安全',
+        '节点四时延(ms) 计算/通信/载荷/命令', '链路四特征 上行/下行/时延/丢包',
+        '加密', '检测', '恢复', 'DoS', '路由', '目标值', '状态'];
+      const esc = function (x) { return String(x == null ? '-' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+      const fmt2 = function (v, d) { return v != null ? Number(v).toFixed(d) : '-'; };
+      let rows = '<thead><tr>' + hdr.map(function (h) {
+        return '<th style="position:sticky;top:0;background:var(--card);padding:4px 6px;text-align:left;border-bottom:1px solid var(--line2);white-space:nowrap">' + h + '</th>';
+      }).join('') + '</tr></thead><tbody>';
+      GC_LIB.forEach(function (c) {
+        const hit = (c.case_id === GC_CASE);
+        const g8 = c.grid_8d || {};
+        const node4 = [g8.node_calc_ms, g8.node_comm_ms, g8.node_payload_ms, g8.node_cmd_ms]
+          .map(function (v) { return fmt2(v, 3); }).join(' / ');
+        const link4 = [g8.link_up_kbps, g8.link_down_kbps, g8.link_delay_ms, g8.link_loss]
+          .map(function (v, i) { return fmt2(v, i === 3 ? 5 : 2); }).join(' / ');
+        rows += '<tr style="' + (hit ? 'background:var(--green-bg);' : '') + 'border-bottom:1px solid var(--line)">'
+          + '<td style="padding:3px 6px;white-space:nowrap">' + (hit ? '▶ ' : '') + esc(c.case_id) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.n_nodes) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.n_edges) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.data_type) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.max_delay_s, 4) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.max_error_rate, 5) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.min_security_level) + '</td>'
+          + '<td style="padding:3px 6px;white-space:nowrap;color:var(--muted)">' + node4 + '</td>'
+          + '<td style="padding:3px 6px;white-space:nowrap;color:var(--muted)">' + link4 + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.encryption) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.anomaly_detection) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.anomaly_recovery) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.dos_detection) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.routing) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.objective_value, 3) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.strategy_status) + '</td>'
+          + '</tr>';
+      });
+      rows += '</tbody>';
+      tbl.innerHTML = rows;
+    }
+    function renderGcFlow() {
+      const wrap = $('#gcFlowWrap');
+      const box = wrap ? wrap.querySelector('.gc-flow') : null;
+      if (!box) return;
+      const dc = GC_DERIVED;
+      const fmt = function (v, d) { return v != null ? Number(v).toFixed(d) : '-'; };
+      const sim = GC_SIM;
+      const dw = sim && sim.distance_weights ? sim.distance_weights : null;
+      const dwTxt = dw
+        ? '余弦 ' + fmt(dw.cosine, 4) + ' / 欧式 ' + fmt(dw.euclidean, 4) + ' / 曼哈顿 ' + fmt(dw.manhattan, 4)
+        : '（未计算）';
+      const drv = (dc && dc.derivation) ? dc.derivation : null;
+
+      // —— 步骤③「为什么这样推导四维约束」的可折叠解释（用真实中间量）——
+      const explainDerive = drv
+        ? '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">为什么这样推导？点击查看每一步的算法与依据</summary>'
+          + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
+          + '<b>① data_type（数据类型/场景档）</b>：取全网所有链路的<b>最坏传输时延</b>，分四档映射场景（&lt;3ms→1 毫秒级实时 / &lt;6ms→2 / &lt;9ms→3 / ≥9ms→4）。<br>'
+          + '<span style="color:var(--hint)">本帧 worst_delay_ms=' + fmt(drv.worst_delay_ms, 3) + 'ms → data_type=' + (dc ? dc.data_type : '-') + '。</span>'
+          + '<br><b>依据</b>：最坏链路时延决定业务对传输实时性的苛刻程度，是区分"控制类/保护类/监测类"数据的自然依据。'
+          + '<br><br><b>② max_delay_s（总时延上限）</b>：<br>'
+          + 'total_ms = 节点四时延最坏值(worst_node_ms) + 链路最坏时延(worst_delay_ms)；<br>'
+          + 'max_delay_s = clamp(total_ms/1000 + 0.5s 调度余量 + 随机抖动, 下限 0.5s, 上限 1.5s)。<br>'
+          + '<span style="color:var(--hint)">本帧 worst_node_ms=' + fmt(drv.worst_node_ms, 3) + 'ms + worst_delay_ms=' + fmt(drv.worst_delay_ms, 3) + 'ms → total_ms=' + fmt(drv.total_ms, 3) + 'ms → max_delay_s=' + fmt(dc && dc.max_delay_s, 4) + 's。</span>'
+          + '<br><b>依据</b>：节点处理时延 + 链路传输时延是端到端总时延的两大来源；"+0.5s"给调度算法留出可解余量（王博最优解约 0.2~0.3s），下限 0.5s/上限 1.5s 保证四档场景都有可行解且保留真实差异。'
+          + '<br><br><b>③ max_error_rate（误差率上限）</b>：<br>'
+          + '链路丢包率 worst_loss 量级是 1e-3，不能直接当算法联合误差率；需映射到王博 E_RATE 可解区间（最小约 0.0459）。<br>'
+          + 'max_error_rate = clamp(0.05 + worst_loss×8.0 + 随机抖动, 下限 0.05, 上限 0.2)。<br>'
+          + '<span style="color:var(--hint)">本帧 worst_loss=' + fmt(drv.worst_loss, 6) + ' → max_error_rate=' + fmt(dc && dc.max_error_rate, 5) + '。</span>'
+          + '<br><b>依据</b>：丢包率反映链路不可靠程度，越丢包误差率上限越松（真实语义）；"×8.0"把 1e-3 量级抬到 5e-2 量级进入算法可解域，下限 0.05 保证有解。'
+          + '<br><br><b>④ min_security_level（安全等级下限，越小越安全）</b>：<br>'
+          + 'risk = worst_loss×10.0 + worst_delay_ms/30.0（丢包 + 时延两类风险综合）；<br>'
+          + 'risk≥0.5→等级1（最严）/ ≥0.25→等级2 / 否则→等级3（最松）。<br>'
+          + '<span style="color:var(--hint)">本帧 risk=' + fmt(drv.risk, 4) + ' → min_security_level=' + (dc ? dc.min_security_level : '-') + '。</span>'
+          + '<br><b>依据</b>：丢包率高、时延大 → 链路更脆弱 → 需要更强安全防护（等级越小越安全）；用线性加权把两类风险合并成一个可分档的风险值。'
+          + '</div></details>'
+        : '';
+
+      // —— 步骤②「三种距离 + 熵权法」的可折叠解释（用真实权重 + 公式）——
+      const aw = sim ? (sim.structure_weight != null ? Number(sim.structure_weight) : 0.5) : 0.5;
+      const fw = 1 - aw;
+      const explainEntropySim =
+        '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">三种距离怎么算？熵权权重怎么得出？点击查看完整过程</summary>'
+        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
+        + '<b>① 八维特征向量怎么提取</b>：把每条案例的电网状态压缩成一个 8 维向量 v = [节点计算时延均值, 节点通信时延均值, 节点载荷时延均值, 节点命令时延均值, 链路上行均值, 链路下行均值, 链路时延均值, 链路丢包均值]（节点四时延 + 链路四特征，各取全网均值）。<br>'
+        + '<br><b>② 三种距离下的归一化相似度</b>（实时向量 q 与每条历史案例向量 c，结果都 ∈[0,1]，越大越相似）：<br>'
+        + '<b>余弦</b>：cos_sim = (q·c) / (‖q‖·‖c‖)，再 (cos_sim + 1)/2 映射到 [0,1]（衡量"方向"是否一致，与幅度无关）；<br>'
+        + '<b>欧式</b>：euc_sim = 1 / (1 + ‖q−c‖₂)，‖·‖₂ 是各分量差的平方和开根（衡量"直线距离"远近）；<br>'
+        + '<b>曼哈顿</b>：man_sim = 1 / (1 + ‖q−c‖₁)，‖·‖₁ 是各分量差的绝对值之和（衡量"网格距离"远近）。<br>'
+        + '<span style="color:var(--hint)">三种度量各看一个侧面：余弦看方向、欧式看直线、曼哈顿看分块差异，互相补充。</span><br>'
+        + '<br><b>③ 熵权法怎么在 200 条上求权重</b>：<br>'
+        + '对每一种相似度（余弦/欧式/曼哈顿），把实时数据相对 200 条历史案例算出的 200 个相似度值排成一列（即 200×3 的相似度矩阵）；<br>'
+        + '对每列：先归一化 pᵢ = 值ᵢ / Σ值，再算信息熵 e = −Σ pᵢ·ln(pᵢ) / ln(200)；差异系数 d = 1 − e；该列权重 w = d / Σd（三种距离的 d 求和归一）。<br>'
+        + '<b>含义</b>：某一种相似度若在 200 条案例上几乎都差不多（分布均匀、熵 e 大、区分度低），差异系数 d 就小 → 权重被压低；若它能把不同案例明显区分开（熵小），权重就大。<br>'
+        + '<span style="color:var(--hint)">本次三种距离的熵权权重：' + dwTxt + '。例如余弦权重≈0，正是因为八维向量方向差异不大、余弦在 200 条上区分度低、熵大，被自动降权。</span><br>'
+        + '<br><b>④ 最终综合相似度</b>：<br>'
+        + '综合相似度 = α·邻接矩阵Jaccard + (1−α)·(w₁·余弦 + w₂·欧式 + w₃·曼哈顿)，其中 α=' + aw + '（结构相似）、1−α=' + fw + '（特征相似）。邻接矩阵 Jaccard 衡量拓扑结构是否一致，与八维特征各占一半权重。<br>'
+        + '<span style="color:var(--hint)">于是每条历史案例得到一个综合相似度，按降序排序，最相似的那条即候选匹配样本。</span>'
+        + '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--hint)">邻接矩阵 Jaccard 是什么？怎么来、怎么用进式子？</summary>'
+        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
+        + '<b>① 邻接矩阵是什么</b>：电网拓扑的数学表示。一个 n×n 的 0/1 矩阵，第 i 行第 j 列 = 1 表示"节点 i 与节点 j 之间有链路相连"，= 0 表示"无直接连接"。它完整刻画了"谁连谁"的拓扑结构，与节点/链路上的数值（时延、丢包等）无关。<br>'
+        + '<br><b>② Jaccard 相似度怎么来（结构相似度的计算）</b>：把实时电网的邻接矩阵 A 与某条历史案例的邻接矩阵 B 逐位对齐，统计：<br>'
+        + '· 相同位 same —— 两个矩阵同一位置都是 1、或都是 0 的格子数；<br>'
+        + '· 不同位 diff —— 一个为 1 另一个为 0 的格子数；<br>'
+        + '结构相似度 = same / (same + diff)，即"位置一致的比例"，∈[0,1]，越接近 1 拓扑越像。两个矩阵规模不等（节点数不同）时直接记 0。<br>'
+        + '<span style="color:var(--hint)">说明：代码里虽命名 Jaccard，实际实现是"按位一致比例"（把"同为 0"也算一致），严格说叫简单匹配系数；标准 Jaccard 只数"两边都是 1 的边"（|A∩B|/|A∪B|）。因邻接矩阵 0/1 对称（有边/无边），两者语义接近，但当前用的是前者。</span><br>'
+        + '<br><b>③ 怎么用进式子</b>：结构相似度算出后，作为综合相似度的"结构项"，与八维特征融合项各乘权重再相加：<br>'
+        + '综合相似度 = α × (邻接矩阵结构相似度) + (1−α) × (w₁·余弦 + w₂·欧式 + w₃·曼哈顿)，α=0.5。<br>'
+        + '<span style="color:var(--hint)">含义：α 控制"拓扑像不像"占多大分量，1−α 控制"节点/链路数值像不像"占多大分量。取 0.5 表示两者同等重要——既要求连出来的结构一样，也要求上面的运行数据一样。</span>'
+        + '</div></details>'
+        + '</div></details>';
+
+      // —— 步骤⑥「熵权法打分」的可折叠解释 ——
+      const explainEntropy =
+        '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">「时延/误差/安全」熵权法打分是怎么做的？点击查看具体做法与原因</summary>'
+        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
+        + '<b>做法（三步）：</b><br>'
+        + '<b>第 1 步·定指标</b>：取三个"越小越优"的可比指标——总时延 total_delay_s、误差率 error_rate、安全等级 security_level，知识库五元组与王博五元组各记一列。<br>'
+        + '<b>第 2 步·熵权定权重</b>：把两方案 × 三指标排成矩阵，先"越小越优→取负正向化"，再按列归一化；对每列算信息熵 e = −Σ p·ln(p)/ln(n)，差异系数 d=1−e；权重 wᵢ = dᵢ/Σd。熵越小（两方案在该指标上差距越明显、区分度越高）→ 权重越大。<br>'
+        + '<b>第 3 步·加权效用打分</b>：每个指标在[两方案最小值, 最大值]区间内做 min-max 归一化（越小→越接近 0），加权求和得到两方案的效用分 utility；<b>效用分低者胜</b>（越小越优）。<br>'
+        + '<span style="color:var(--hint)">min-max 归一化怎么算：对某一指标，设两方案取值为 a、b，令 lo=min(a,b)、hi=max(a,b)，则各自归一化值 = (取值 − lo) / (hi − lo)。于是较小者 = 0、较大者 = 1；两者相等时（hi−lo=0）都记 0（该指标不区分胜负）。例：总时延知识库 0.25s、王博 0.22s → lo=0.22、hi=0.25 → 知识库=(0.25−0.22)/0.03=1、王博=(0.22−0.22)/0.03=0。最后每个指标把其归一化值乘上第 2 步求得的熵权权重 wᵢ 再相加，得到该方案的效用分 utility=Σ wᵢ·归一化值，效用分越小的方案越优。</span><br>'
+        + '<b>置信度</b>：按两方案在<b>原始指标值</b>上的最大相对差距分三档——差距&gt;5%→高差距(可信)、1%~5%→中差距、≤1%→低差距(接近打平)。'
+        + '<br><br><b>为什么这样做：</b><br>'
+        + '① 熵权法不靠人拍权重，而是"让数据自己说话"——哪一维两方案差距越大，就越该由它主导胜负，客观、可复现、可写入论文的方法论；<br>'
+        + '② 三个指标量纲不同（秒 / 比例 / 等级），直接相加不公平，必须归一化到同一尺度再加权；<br>'
+        + '③ 用"效用分低者胜"而非"谁指标赢得多"，是把多目标折中成一个可排序的标量，与王博求解器"目标函数取 min"的口径一致。'
+        + '</div></details>';
+
+      const steps = [
+        ['① 输入：一帧电网原始数据（八维，模拟采集）',
+         '邻接矩阵（拓扑结构，1 维）+ 节点四时延（计算/通信/载荷/命令，4 维）+ 链路四特征（上行/下行/时延/丢包，4 维）。'],
+        ['② 知识库匹配方法（多距离 + 熵权法自适应加权融合）',
+         '八维特征向量分别在 <b>余弦 / 欧式 / 曼哈顿</b> 三种距离下计算归一化相似度（各 ∈[0,1]）；<br>'
+         + '再用 <b>熵权法</b> 对三种距离在 200 条案例上的分布求信息熵，熵小（区分度高）者权重更大；<br>'
+         + '综合相似度 = α·邻接矩阵Jaccard + (1−α)·(w₁·余弦 + w₂·欧式 + w₃·曼哈顿)，α=0.5；<br>'
+         + '<b>本次熵权自适应权重：</b>' + dwTxt + '（区分度低的距离被自动降权）。'
+         + explainEntropySim],
+        ['③ 推导四维约束（电网需求，作约束而非目标）',
+         'data_type ← 全网最坏链路时延分档（&lt;3/&lt;6/&lt;9/≥9ms → 1/2/3/4）；<br>'
+         + 'max_delay_s ← 节点四时延最坏值 + 链路最坏时延，换算秒 + 调度余量（下限 0.5s、上限 1.5s）；<br>'
+         + 'max_error_rate ← 链路丢包率映射到算法联合误差率可解区间（下限 0.05、上限 0.2）；<br>'
+         + 'min_security_level ← 丢包 + 时延综合风险分档（1 最严 / 3 最松）。'
+         + (dc ? '<br><b>当前实时数据推导得：</b>data_type=' + dc.data_type
+              + '，总时延≤' + fmt(dc.max_delay_s, 4) + 's，误差率≤' + fmt(dc.max_error_rate, 5)
+              + '，安全等级≤' + dc.min_security_level : '')
+         + explainDerive],
+        ['④ 王博 multi_object 求解（多目标 0/1 整数规划，约束→五元组）',
+         '决策变量 x1(9 加密)×x2(3 检测)×x3(3 恢复)×x4(3 DoS)×x5(3 路由)；<br>'
+         + '约束：sum(xᵢ)=1、总时延≤a、联合误差率≤b、安全等级≤c；<br>'
+         + '目标：min Σ(归一化 T1..T5 + E + G + T_transfer)，cbc 整数规划求全局最优（沙箱环境降级纯 Python 等价穷举）。'],
+        ['⑤ 输出两路五元组策略',
+         '知识库侧：匹配最相似历史案例得到五元组 B；王博侧：由四维约束求解得到五元组 A。'],
+        ['⑥ 四维约束校验 + 逐条回退 + 最终融合决策',
+         '知识库匹配的五元组做总时延/误差率/安全等级校验，不满足则回退次优样本直到通过（fallback_trail）；<br>'
+         + '两路五元组<b>一致→直接采纳</b>；<b>不一致→「时延/误差/安全」熵权法打分，效用低者胜</b>，并结合电网拓扑/状态给出最终最优五元组。'
+         + explainEntropy]
+      ];
+      box.innerHTML = steps.map(function (s) {
+        return '<div style="margin-bottom:6px"><b style="color:var(--blue)">' + s[0] + '</b>'
+          + '<div style="color:var(--muted);margin-top:1px">' + s[1] + '</div></div>';
+      }).join('');
+    }
+    // 最终融合决策展示（在结果区追加一行醒目结论）
+    function renderGcFinal() {
+      const fd = GC_FINAL;
+      const box = $('#gcFinal');
+      if (!box) return;
+      if (!fd) { box.textContent = ''; box.style.color = ''; return; }
+      const fm = fd.final_method || {};
+      const tuple = ['加密 ' + fm.encryption, '检测 ' + fm.anomaly_detection,
+        '恢复 ' + fm.anomaly_recovery, 'DoS ' + fm.dos_detection, '路由 ' + fm.routing].join(' / ');
+      if (fd.decision === 'consistent') {
+        box.textContent = '最终最优五元组（两路一致，直接采纳）：' + tuple;
+        box.style.color = 'var(--green)';
+      } else if (fd.decision === 'divergent') {
+        const wname = fd.winner === 'knowledge_base' ? '知识库匹配' : '王博综合调度';
+        box.textContent = '最终最优五元组（两路不一致，熵权打分选优 → ' + wname + '）：' + tuple;
+        box.style.color = 'var(--orange)';
+      } else {
+        box.textContent = '';
+        box.style.color = '';
+      }
+    }
+    const gcToggleTable = $('#gcToggleTable');
+    if (gcToggleTable) gcToggleTable.addEventListener('click', function () {
+      const wrap = $('#gcCaseTableWrap');
+      if (!wrap) return;
+      const show = wrap.style.display === 'none';
+      wrap.style.display = show ? 'block' : 'none';
+      gcToggleTable.textContent = show ? '收起历史案例表格' : '查看历史案例表格';
+      if (show) renderGcCaseTable();
+    });
+    const gcToggleFlow = $('#gcToggleFlow');
+    if (gcToggleFlow) gcToggleFlow.addEventListener('click', function () {
+      const wrap = $('#gcFlowWrap');
+      if (!wrap) return;
+      const show = wrap.style.display === 'none';
+      wrap.style.display = show ? 'block' : 'none';
+      gcToggleFlow.textContent = show ? '收起策略产生流程' : '查看策略产生流程';
+      if (show) renderGcFlow();
+    });
+    // 电网原始数据案例库模式：生成模拟实时八维数据 → /kb/recommend → 四维约束回退 → 五元组策略
+    const gcGenerate = $('#gcGenerate');
+    if (gcGenerate) gcGenerate.addEventListener('click', function () {
+      const st = $('#gcStatus');
+      const q = $('#gcQuery');
+      const gc = $('#gcConstraint');
+      const r = $('#gcResult');
+      const tr = $('#gcTrail');
+      const num = function (id, dflt) {
+        const el = $(id); const v = el ? parseInt(el.value, 10) : NaN;
+        return isNaN(v) ? dflt : v;
+      };
+      const n = num('#gcCaseN', 200), seed = num('#gcSeed', 20261209);
+      const rtSeed = num('#gcRtSeed', 12345), nodes = num('#gcNodes', 50);
+      st.textContent = '正在生成 200 条历史案例（首次约 25~40 秒，之后缓存命中）…';
+      q.textContent = ''; gc.textContent = ''; r.textContent = ''; tr.textContent = '';
+      const wboxClr = $('#gcWang'); if (wboxClr) { wboxClr.textContent = ''; }
+      const cmpClr = $('#gcCompare'); if (cmpClr) { cmpClr.textContent = ''; cmpClr.style.color = ''; }
+      const finClr = $('#gcFinal'); if (finClr) { finClr.textContent = ''; finClr.style.color = ''; }
+      gcGenerate.disabled = true;
+      const body = {
+        requirement: {
+          realtime_grid_state: true,
+          realtime_seed: rtSeed,
+          case_config: { n: n, seed: seed, n_nodes: nodes }
+        }
+      };
+      fetch('http://127.0.0.1:8710/kb/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        body: JSON.stringify(body)
+      }).then(function (resp) { return resp.json(); })
+        .then(function (json) {
+          const data = json && json.task1 ? json : (json && json.data ? json.data : json);
+          const t1 = (data && data.task1) || {};
+          const t2 = (data && data.task2) || {};
+          const cc = data && data.constraint_check;
+          const dc = data && data.derived_constraints;
+          const trail = data && data.fallback_trail;
+          st.textContent = '完成 · 案例库 ' + (t1.case_count || n) + ' 条 · '
+            + (t1.query_generated ? '已采集一帧实时八维数据' : '使用传入数据');
+          // 八维数据摘要（节点四时延 + 链路四特征均值）
+          const qs = t1.query || {};
+          const nm = qs.node_means || {}, lm = qs.link_means || {};
+          q.textContent = '实时八维数据：节点 ' + (qs.n_nodes || '-') + ' · 链路 ' + (qs.n_edges || '-')
+            + ' ｜ 节点四时延(ms) 计算 ' + (nm.calc != null ? Number(nm.calc).toFixed(3) : '-')
+            + ' / 通信 ' + (nm.comm != null ? Number(nm.comm).toFixed(3) : '-')
+            + ' / 载荷 ' + (nm.payload != null ? Number(nm.payload).toFixed(3) : '-')
+            + ' / 命令 ' + (nm.cmd != null ? Number(nm.cmd).toFixed(3) : '-')
+            + ' ｜ 链路四特征 上行 ' + (lm.up != null ? Number(lm.up).toFixed(1) + 'kbps' : '-')
+            + ' / 下行 ' + (lm.down != null ? Number(lm.down).toFixed(1) + 'kbps' : '-')
+            + ' / 时延 ' + (lm.delay != null ? Number(lm.delay).toFixed(3) + 'ms' : '-')
+            + ' / 丢包 ' + (lm.loss != null ? (Number(lm.loss) * 100).toFixed(3) + '%' : '-');
+          // 推导出的四维约束
+          if (dc) {
+            gc.textContent = '推导四维约束：总时延 ≤ ' + (dc.max_delay_s != null ? Number(dc.max_delay_s).toFixed(3) + 's' : '-')
+              + ' · 误差率 ≤ ' + (dc.max_error_rate != null ? Number(dc.max_error_rate).toFixed(4) : '-')
+              + ' · 安全等级 ≤ ' + (dc.min_security_level != null ? dc.min_security_level : '-')
+              + ' · 数据类型 ' + (dc.data_type != null ? dc.data_type : '-');
+          }
+          const b = t1.best || {};
+          const m = t2.kb_method || {};
+          const w = t2.wang_method || {};
+          const parts = [
+            '匹配案例：' + (b.case_id || '-') + '（相似度 ' + (b.score != null ? Number(b.score).toFixed(4) : '-') + '）',
+            '五元组策略：加密 ' + (m.encryption != null ? m.encryption : '-')
+              + ' / 检测 ' + (m.anomaly_detection != null ? m.anomaly_detection : '-')
+              + ' / 恢复 ' + (m.anomaly_recovery != null ? m.anomaly_recovery : '-')
+              + ' / DoS ' + (m.dos_detection != null ? m.dos_detection : '-')
+              + ' / 路由 ' + (m.routing != null ? m.routing : '-')
+          ];
+          if (m.total_delay_s != null) parts.push('策略总时延 ' + Number(m.total_delay_s).toFixed(4) + 's');
+          if (m.error_rate != null) parts.push('误差率 ' + Number(m.error_rate).toFixed(6));
+          if (m.security_level != null) parts.push('安全等级 ' + m.security_level);
+          if (cc && cc.checks && cc.checks.length) {
+            parts.push('四维约束校验：' + cc.checks.map(function (c) {
+              return (c.passed ? '✓' : '✗') + c.dimension + ' ' + c.value + '≤' + c.limit;
+            }).join('，'));
+          }
+          if (!t2.ok) parts.push('未产出可执行策略：' + String(t2.reason || data.error || ''));
+          r.textContent = parts.join(' ｜ ');
+
+          // —— 综合调度（王博）五元组输出推荐 + 与知识库五元组比较 ——
+          const wbox = $('#gcWang');
+          const cmpbox = $('#gcCompare');
+          if (wbox) {
+            if (w.encryption != null) {
+              wbox.textContent = '综合调度五元组（王博 multi_object，四维约束推导求解）：加密 '
+                + w.encryption + ' / 检测 ' + w.anomaly_detection
+                + ' / 恢复 ' + w.anomaly_recovery + ' / DoS ' + w.dos_detection
+                + ' / 路由 ' + w.routing
+                + (w.total_delay_s != null ? ' ｜ 策略总时延 ' + Number(w.total_delay_s).toFixed(4) + 's' : '')
+                + (w.error_rate != null ? ' ｜ 误差率 ' + Number(w.error_rate).toFixed(6) : '')
+                + (w.security_level != null ? ' ｜ 安全等级 ' + w.security_level : '');
+            } else {
+              wbox.textContent = '综合调度五元组：未解出'
+                + (w.strategy_note ? '（' + String(w.strategy_note) + '）' : '');
+            }
+          }
+          if (cmpbox) {
+            if (w.encryption != null && m.encryption != null) {
+              const dims = [
+                ['加密', m.encryption, w.encryption],
+                ['检测', m.anomaly_detection, w.anomaly_detection],
+                ['恢复', m.anomaly_recovery, w.anomaly_recovery],
+                ['DoS', m.dos_detection, w.dos_detection],
+                ['路由', m.routing, w.routing]
+              ];
+              const diff = dims.filter(function (d) { return d[1] !== d[2]; });
+              if (diff.length === 0) {
+                cmpbox.textContent = '两路五元组一致：知识库匹配 = 综合调度 = ['
+                  + dims.map(function (d) { return d[2]; }).join(', ') + ']';
+                cmpbox.style.color = 'var(--green)';
+              } else {
+                cmpbox.textContent = '两路五元组差异（' + diff.length + ' 维）：'
+                  + diff.map(function (d) {
+                      return d[0] + ' 知识库 ' + d[1] + ' vs 综合调度 ' + d[2];
+                    }).join('；');
+                cmpbox.style.color = 'var(--orange)';
+              }
+            } else {
+              cmpbox.textContent = '';
+              cmpbox.style.color = '';
+            }
+          }
+          // 回退过程（若不满足则逐条回退）
+          if (trail && trail.length > 1) {
+            const rejected = trail.filter(function (t) { return !t.passed; });
+            tr.textContent = '回退过程：前 ' + rejected.length + ' 条最相似样本的策略不满足四维约束'
+              + '（' + rejected.slice(0, 3).map(function (t) { return t.case_id; }).join('、')
+              + (rejected.length > 3 ? ' 等' : '') + '），回退到 ' + (b.case_id || '-') + ' 通过。';
+          } else if (trail && trail.length === 1) {
+            tr.textContent = '最相似样本即满足四维约束，无需回退。';
+          }
+          // —— 历史案例表格 + 策略产生流程（缓存数据，点击按钮展开） ——
+          GC_LIB = (data && data.case_library_summary) || [];
+          GC_DERIVED = data && data.derived_constraints;
+          GC_CASE = b.case_id;
+          GC_SIM = data && data.similarity_method;
+          GC_FINAL = data && data.final_decision;
+          renderGcCaseTable();
+          renderGcFlow();
+          renderGcFinal();
+        })
+        .catch(function (e) {
+          st.textContent = '请求失败：' + String(e);
+          r.textContent = '请确认后端服务已启动（127.0.0.1:8710）。';
+        })
+        .finally(function () { gcGenerate.disabled = false; });
+    });
     setTimeout(fetchDualCompare, 1200);
-    setTimeout(fetchRecommend, 1600);
     // resize
     let rt = null;
     window.addEventListener('resize', () => {

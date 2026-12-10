@@ -855,6 +855,7 @@ def enumerate_options(requirement: dict, dataset: Any = None,
                         option: Dict[str, Any] = {
                             "route": route_name,
                             "route_algorithm_number": rno,
+                            "data_type": data_type,
                             "node_sequence": route.get("node_sequence"),
                             "encryption_no": enc_no,
                             "encryption_name": enc_name,
@@ -1039,23 +1040,72 @@ def score_options(options: List[dict], weights: Optional[Dict[str, float]] = Non
     fb = feedback_error or {}
     fw = min(1.0, max(0.0, float(feedback_weight)))
 
-    # 五维枚举时，时延分量用「五环执行时延之和」参与 min-max（对齐王博总时延口径），
-    # 否则沿用旧口径（加密执行时延）。transmission_delay_s 两者都单独归一。
+    # 五维枚举时，时延/误差/安全分量的归一化尺度**对齐王博 multi_object 目标函数**：
+    # 王博对每个环节/指标在各自「算法常量全集」上做 min-max（T1/T2/T3/T4/T5/
+    # T_TRANSFER/E_RATE/G_LEVEL），而非对「当前可行解」做 min-max。若用当前可行解
+    # 做 min-max，尺度随可行解变化，会导致同一路由的归一化值与王博不同、选优不一致
+    # （如 data_type=3 时传输时延 route1 恰为可行解最小值→归一 0、route3 恰为最大
+    # 值→归一 1，而王博全集尺度下两者为 0.505/0.914）。故五维分支改用王博全集尺度。
+    # 否则沿用旧口径（加密执行时延），transmission_delay_s 两者都单独归一。
     _five_dim = ("encryption_execution_delay_s" in (options[0] if options else {}))
     if _five_dim:
-        def _five_exec_sum(o: dict) -> Optional[float]:
-            parts = [o.get(k) for k in ("encryption_execution_delay_s",
-                                        "anomaly_detection_execution_delay_s",
-                                        "anomaly_recovery_execution_delay_s",
-                                        "dos_detection_execution_delay_s",
-                                        "routing_execution_delay_s")]
-            nums = [p for p in parts if isinstance(p, (int, float))]
-            return sum(nums) if len(nums) == len(parts) else None
-        exec_n = _minmax([_five_exec_sum(o) for o in options])
+        _scales = _wang_score_scales()
+
+        def _lookup(norm_list, number):
+            try:
+                i = int(number) - 1
+                return norm_list[i] if 0 <= i < len(norm_list) else None
+            except (TypeError, ValueError):
+                return None
+
+        if _scales:
+            # 用王博全集尺度：五环执行时延各自按编号查归一化值后求和（对齐
+            # norm_T1+...+norm_T5），传输时延按 (route×data_type) 查 Tt_norm。
+            def _exec_n(o: dict) -> Optional[float]:
+                vals = [
+                    _lookup(_scales["T1_norm"], o.get("encryption_no")),
+                    _lookup(_scales["T2_norm"], o.get("anomaly_detection")),
+                    _lookup(_scales["T3_norm"], o.get("anomaly_recovery")),
+                    _lookup(_scales["T4_norm"], o.get("dos_detection")),
+                    _lookup(_scales["T5_norm"], o.get("route_algorithm_number")),
+                ]
+                nums = [v for v in vals if v is not None]
+                return sum(nums) if len(nums) == len(vals) else None
+
+            def _tt_norm(o: dict) -> Optional[float]:
+                r = o.get("route_algorithm_number")
+                dt = o.get("data_type")
+                try:
+                    idx = (int(r) - 1) * 4 + (int(dt) - 1)
+                    return _scales["Tt_norm"][idx] if 0 <= idx < len(_scales["Tt_norm"]) else None
+                except (TypeError, ValueError):
+                    return None
+
+            exec_n = [_exec_n(o) for o in options]
+            trans_n = [_tt_norm(o) for o in options]
+            # 安全等级用王博 G_LEVEL 全集尺度（按加密编号查）
+            sec_n = [_lookup(_scales["G_norm"], o.get("encryption_no")) for o in options]
+        else:
+            # 王博常量不可用：降级回「各环节独立 min-max + 直接相加」旧口径
+            _stage_keys = ("encryption_execution_delay_s",
+                           "anomaly_detection_execution_delay_s",
+                           "anomaly_recovery_execution_delay_s",
+                           "dos_detection_execution_delay_s",
+                           "routing_execution_delay_s")
+            _stage_norms = []
+            for k in _stage_keys:
+                _stage_norms.append(_minmax([o.get(k) for o in options]))
+            def _exec_sum_norm(i: int) -> Optional[float]:
+                vals = [_stage_norms[j][i] for j in range(len(_stage_keys))]
+                nums = [v for v in vals if v is not None]
+                return sum(nums) if len(nums) == len(vals) else None
+            exec_n = [_exec_sum_norm(i) for i in range(len(options))]
+            trans_n = _minmax([o["transmission_delay_s"] for o in options])
+            sec_n = _minmax([o["security_level"] for o in options])
     else:
         exec_n = _minmax([o["execution_delay_s"] for o in options])
-    trans_n = _minmax([o["transmission_delay_s"] for o in options])
-    sec_n = _minmax([o["security_level"] for o in options])
+        trans_n = _minmax([o["transmission_delay_s"] for o in options])
+        sec_n = _minmax([o["security_level"] for o in options])
 
     # 误差分量：先按原始 error_rate 做 min-max；命中回流证据的组合用调和误差重算
     base_err_n = _minmax([o["error_rate"] for o in options])
@@ -1077,8 +1127,11 @@ def score_options(options: List[dict], weights: Optional[Dict[str, float]] = Non
 
     for i, o in enumerate(options):
         d_exec, d_tr = exec_n[i], trans_n[i]
+        # 对齐王博 multi_object 目标函数：执行时延与传输时延**直接相加**（各全额计入），
+        # 而非取平均。取平均会把两者各压到 50%，改变相对权重，导致路由执行时延
+        # （T5，独立归一化后 0~1）与传输时延的取舍与王博不一致（王博为直接相加）。
         delay_parts = [x for x in (d_exec, d_tr) if x is not None]
-        delay_norm = sum(delay_parts) / len(delay_parts) if delay_parts else None
+        delay_norm = sum(delay_parts) if delay_parts else None
         error_norm = err_n[i]
         sec_norm = sec_n[i]
 
@@ -1159,6 +1212,148 @@ def get_similar_history(req: dict, dataset: Any = None, top_k: int = 5) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# 采集画像 → 查询画像映射（任务一/二真正以 60 帧采集数据为输入）
+# ---------------------------------------------------------------------------
+
+def _clamp(v: Any, lo: float, hi: float) -> float:
+    """数值夹取到 [lo, hi]，非数值返回 lo（宁缺勿造的保守下限）。"""
+    if not isinstance(v, (int, float)):
+        return float(lo)
+    if v != v:  # NaN
+        return float(lo)
+    return float(max(lo, min(hi, v)))
+
+
+def profile_from_collected(collected: dict) -> dict:
+    """把 60 帧初始化采集的链路统计量映射为查询画像五元组。
+
+    输入 ``collected``（前端上报，字段见下），输出可直接作查询画像的 dict：
+
+      data_type          1~4：按全网边时延最坏值分档（越小越轻量）
+      sensitivity        0~1：按时延波动系数（σ/μ 均值）映射（越小越平稳）
+      max_delay_s        秒：全网边时延最坏值 max(μ+3σ)，ms→s
+      max_error_rate     比例：全网边丢包最坏值 max(μ+3σ)
+      min_security_level 1~3：按时延+丢包综合水平分档（越小越安全）
+
+    映射是显式、可复算的启发式规则（数据驱动分档），所有阈值集中在
+    ``_PROFILE_BANDS``，便于审阅与回归。任一统计量缺失时对应维度取保守值，
+    且结果带 ``_derived`` 标记与 ``_raw`` 快照，便于审计溯源，不冒充历史事实。
+
+    collected 结构（节点/边均为一帧一值采样后的聚合量）：
+      {
+        "edges": [{"delay_ms_mean": float, "delay_ms_sd": float,
+                   "loss_mean": float, "loss_sd": float}, ...],
+        "nodes": [{"calc_ms_mean": ..., "comm_ms_mean": ...,
+                   "payload_ms_mean": ..., "cmd_ms_mean": ...}, ...],
+      }
+    """
+    edges = (collected or {}).get("edges") or []
+    nodes = (collected or {}).get("nodes") or []
+
+    # 1) 时延：边时延最坏值（ms）。取每条边的 μ+3σ 上界，再取全网最大。
+    delay_worst_ms = 0.0
+    for e in edges:
+        m = _clamp(e.get("delay_ms_mean"), 0.0, 1e6)
+        s = _clamp(e.get("delay_ms_sd"), 0.0, 1e6)
+        delay_worst_ms = max(delay_worst_ms, m + 3.0 * s)
+
+    # 2) 丢包：边丢包最坏值（比例）。
+    loss_worst = 0.0
+    for e in edges:
+        m = _clamp(e.get("loss_mean"), 0.0, 1.0)
+        s = _clamp(e.get("loss_sd"), 0.0, 1.0)
+        loss_worst = max(loss_worst, m + 3.0 * s)
+
+    # 3) 时延波动系数：各边 σ/μ 的均值（衡量抖动，用于 sensitivity）。
+    cv_sum = 0.0
+    cv_n = 0
+    for e in edges:
+        m = _clamp(e.get("delay_ms_mean"), 0.0, 1e6)
+        s = _clamp(e.get("delay_ms_sd"), 0.0, 1e6)
+        if m > 1e-9:
+            cv_sum += s / m
+            cv_n += 1
+    mean_cv = (cv_sum / cv_n) if cv_n else 0.0
+
+    # 4) 节点通信时延均值（补充数据类型的轻量/重量判断）。
+    comm_mean_ms = 0.0
+    comm_n = 0
+    for nd in nodes:
+        c = nd.get("comm_ms_mean")
+        if isinstance(c, (int, float)) and c == c:
+            comm_mean_ms += c
+            comm_n += 1
+    if comm_n:
+        comm_mean_ms /= comm_n
+
+    # 5) 分档映射（阈值集中于此）。
+    # data_type：按时延最坏值（ms）分 1~4 档；时延越大档位越高（越重）。
+    if delay_worst_ms < 3.0:
+        data_type = 1
+    elif delay_worst_ms < 6.0:
+        data_type = 2
+    elif delay_worst_ms < 12.0:
+        data_type = 3
+    else:
+        data_type = 4
+
+    # sensitivity：按波动系数 σ/μ 分档，映射到 0.15/0.5/0.85 三个中心值，
+    # 与历史样本 low[0,0.3)/medium[0.3,0.7)/high[0.7,1] 分带对齐。
+    if mean_cv < 0.10:
+        sensitivity = 0.15
+    elif mean_cv < 0.25:
+        sensitivity = 0.50
+    else:
+        sensitivity = 0.85
+
+    # min_security_level：时延+丢包越差 → 安全要求越严（数值越小越安全）。
+    risk = delay_worst_ms / 100.0 + loss_worst * 10.0
+    if risk >= 0.10:
+        min_security_level = 1
+    elif risk >= 0.05:
+        min_security_level = 2
+    else:
+        min_security_level = 3
+
+    return {
+        "data_type": data_type,
+        "sensitivity": sensitivity,
+        "max_delay_s": round(delay_worst_ms / 1000.0, 6),
+        "max_error_rate": round(min(1.0, loss_worst), 6),
+        "min_security_level": min_security_level,
+        "_derived": {
+            "delay_worst_ms": round(delay_worst_ms, 4),
+            "loss_worst": round(loss_worst, 6),
+            "mean_cv": round(mean_cv, 4),
+            "comm_mean_ms": round(comm_mean_ms, 4),
+        },
+        "_raw": {"n_edges": len(edges), "n_nodes": len(nodes)},
+    }
+
+
+def _resolve_query(req: dict) -> dict:
+    """解析查询画像：优先用采集画像 ``collected_profile``，否则用 req 显式字段。
+
+    当请求携带 ``collected_profile``（60 帧采集统计量）时，用 profile_from_collected
+    推导查询画像并回填到 req 的五元组字段，使任务一/二真正以采集数据为输入；
+    否则保持现状（表单手填值 / 默认值），不改历史行为。
+    """
+    cp = req.get("collected_profile")
+    if isinstance(cp, dict) and (cp.get("edges") or cp.get("nodes")):
+        prof = profile_from_collected(cp)
+        out = dict(req)
+        for k in ("data_type", "sensitivity", "max_delay_s",
+                  "max_error_rate", "min_security_level"):
+            out[k] = prof[k]
+        out["_profile_source"] = "collected"
+        out["_profile_derived"] = prof["_derived"]
+        return out
+    out = dict(req)
+    out["_profile_source"] = "requirement"
+    return out
+
+
+# ---------------------------------------------------------------------------
 # 历史样本推荐（任务一：四约束推荐 / 任务二：最相关五元组处理方法推荐）
 # ---------------------------------------------------------------------------
 
@@ -1174,6 +1369,8 @@ def recommend_constraints(req: dict, dataset: Any = None, top_k: int = 5) -> dic
     返回结构：
       ok / query（当前电网查询键）/ best（最相似样本约束）/ hits（Top-K 相似）
     """
+    req = _resolve_query(req)
+
     if dataset is None:
         dataset, _ = _load_dataset()
 
@@ -1290,6 +1487,10 @@ def recommend_method(req: dict, dataset: Any = None) -> dict:
                 "total_delay_s": top.get("total_delay_s"),
                 "error_rate": top.get("error_rate"),
                 "security_level": top.get("security_level"),
+                # 分项时延：知识库枚举时已算过（加密执行时延 + 路由传输时延），
+                # 一并带出供「最优方案+理由」知识库列展示；无则 None。
+                "execution_delay_s": top.get("execution_delay_s"),
+                "transmission_delay_s": top.get("transmission_delay_s"),
                 "enum_total": len(opts),
                 "feasible_total": len(feasible),
             }
@@ -1324,78 +1525,14 @@ def recommend_method(req: dict, dataset: Any = None) -> dict:
 
     ok = isinstance(kb_method, dict) and kb_method.get("encryption") is not None
 
-    # ---- 历史选择基线：虚拟生成 60 帧历史选择数据（对齐综合调度）----
-    # 每帧随机取一组 4 约束（data_type 1~4 / 时延 / 误差 / 安全 1~3），用 multi_object
-    # 真实求解出该帧五元组，记录 det/rec/dos 选择；60 帧后统计各维度最频档位，
-    # 作为「历史选择基线」。此口径与综合调度文件夹一致：det/rec/dos 的选型来自
-    # multi_object 的多目标整数规划，而非启发式映射。
-    history_choice_baseline = _history_choice_baseline(req, dataset, frames=60)
+    # ---- 任务二对称对比：知识库自荐五元组 vs 王博对照五元组 ----
+    # 两者输入刻意不同（知识库=采集画像驱动，王博=任务一约束驱动），用与
+    # compare_solutions 完全同源的熵权判定算法给出 winner + confidence。
+    method_comparison = _compare_methods(kb_method, wang_sel, best.get("data_type"))
 
     return {"ok": ok, "best_constraints": cons, "kb_method": kb_method,
             "wang": wang, "wang_method": wang_sel, "method": kb_method,
-            "history_choice_baseline": history_choice_baseline}
-
-
-def _history_choice_baseline(req: dict, dataset: Any = None, frames: int = 60) -> Optional[dict]:
-    """虚拟生成 `frames` 帧历史选择数据：每帧随机取一组 4 约束，用王博 multi_object
-    真实求解五元组，记录检测/恢复/DoS 三个算法的选择；统计各维度最频档位作为
-    历史选择基线（对齐综合调度选型口径，零启发式映射）。
-
-    返回 {frames, det_mode, rec_mode, dos_mode, det_counts, rec_counts, dos_counts,
-          full_tuples（去重后的历史五元组样例）}；王博不可用或全部不可行时返回 None。
-    """
-    try:
-        from .wang_algorithm import solve_for_requirement  # 延迟导入，隔离依赖
-    except Exception:  # noqa: BLE001
-        return None
-
-    rng = __import__("random")
-    det_counts: Dict[int, int] = {}
-    rec_counts: Dict[int, int] = {}
-    dos_counts: Dict[int, int] = {}
-    seen_tuples: set = set()
-
-    for _ in range(frames):
-        data_type = rng.randint(1, 4)
-        max_delay_s = rng.uniform(0.5, 2.0)
-        max_error_rate = rng.uniform(0.04, 0.08)
-        min_security_level = rng.randint(1, 3)
-        try:
-            res = solve_for_requirement(
-                max_delay_s=max_delay_s, max_error_rate=max_error_rate,
-                min_security_level=min_security_level, data_type=data_type, quiet=True)
-        except Exception:  # noqa: BLE001
-            continue
-        if not isinstance(res, dict) or not res.get("feasible"):
-            continue
-        sel = res.get("selection_int")
-        if not (isinstance(sel, (list, tuple)) and len(sel) >= 5):
-            continue
-        det, rec, dos = sel[1], sel[2], sel[3]
-        det_counts[det] = det_counts.get(det, 0) + 1
-        rec_counts[rec] = rec_counts.get(rec, 0) + 1
-        dos_counts[dos] = dos_counts.get(dos, 0) + 1
-        seen_tuples.add(tuple(sel))
-
-    if not det_counts:
-        return None
-
-    def _mode(counts: Dict[int, int]) -> Optional[int]:
-        if not counts:
-            return None
-        return max(counts, key=lambda k: counts[k])
-
-    return {
-        "frames": frames,
-        "feasible_frames": len(det_counts),
-        "det_mode": _mode(det_counts),
-        "rec_mode": _mode(rec_counts),
-        "dos_mode": _mode(dos_counts),
-        "det_counts": {str(k): v for k, v in sorted(det_counts.items())},
-        "rec_counts": {str(k): v for k, v in sorted(rec_counts.items())},
-        "dos_counts": {str(k): v for k, v in sorted(dos_counts.items())},
-        "full_tuples": [list(t) for t in sorted(seen_tuples)][:10],
-    }
+            "method_comparison": method_comparison}
 
 
 # ---------------------------------------------------------------------------
@@ -1515,6 +1652,46 @@ def _wang_stage_delays() -> Dict[str, Any]:
         return {}
 
 
+def _wang_score_scales() -> Dict[str, Any]:
+    """惰性导入王博 multi_object 目标函数用的**全集归一化尺度**，供知识库五维枚举
+    打分对齐王博口径。
+
+    王博目标函数对每个环节/指标在各自「算法常量全集」上做 min-max 归一化后求和：
+      norm_T1[x1] + norm_T2[x2] + norm_T3[x3] + norm_T4[x4] + norm_T5[x5]
+      + norm_E[y] + norm_G[x1] + norm_Tt[z]
+    其中 T1/T2/T3/T4/T5 是五环节执行时延常量，T_TRANSFER 是 12 组传输时延常量，
+    E_RATE 是 9 组联合误差率，G_LEVEL 是 9 个加密安全等级。
+
+    知识库若对「当前枚举出的可行解」做 min-max，尺度会随可行解变化，导致与王博
+    （固定全集尺度）对同一路由的归一化值不同、进而选优不一致（如 data_type=3 时
+    传输时延 route1 恰为可行解最小值→归一 0、route3 恰为最大值→归一 1，与王博
+    全集的 0.505/0.914 不同）。故此处提供王博全集尺度，供五维枚举分支复用。
+
+    返回 {T1_norm..T5_norm, E_norm, G_norm, Tt_norm}（list[float]），导入失败返回空。
+    """
+    try:
+        from . import wang_algorithm as _wa  # 延迟导入，隔离 pulp 依赖
+    except Exception:  # noqa: BLE001
+        return {}
+
+    def _norm(arr):
+        arr = [float(x) for x in arr]
+        lo, hi = min(arr), max(arr)
+        span = hi - lo
+        return [0.0 if span == 0 else (x - lo) / span for x in arr]
+
+    return {
+        "T1_norm": _norm(_wa.T1),
+        "T2_norm": _norm(_wa.T2),
+        "T3_norm": _norm(_wa.T3),
+        "T4_norm": _norm(_wa.T4),
+        "T5_norm": _norm(_wa.T5),
+        "E_norm": _norm(_wa.E_RATE),
+        "G_norm": _norm(_wa.G_LEVEL),
+        "Tt_norm": _norm(_wa.T_TRANSFER),
+    }
+
+
 def _unified_total_delay(enc_exec: Optional[float], det: Any, rec: Any, dos: Any,
                          route_no: Any, trans_delay: Optional[float]) -> Optional[float]:
     """按王博同源公式统一计算总时延（五环节相加 + 传输 + 调度）。
@@ -1590,6 +1767,38 @@ def _entropy_weights(matrix: List[List[float]]) -> List[float]:
     if s <= 0:
         return [1.0 / m] * m if m else []
     return [w / s for w in weights]
+
+
+def _confidence_by_relative_gap(comparable_vals: List[tuple]) -> str:
+    """按「原始指标的相对差距」分档置信度，替代归一化效用差的 0.05 阈值。
+
+    归一化效用差在两方案场景下恒为 0 或 1，0.05 阈值形同虚设。改为衡量两方案
+    在**原始指标值**上的相对差距（越小越优指标，用 |a-b|/max(|a|,|b|,eps) 计算），
+    取所有可比维度的**最大相对差距**作为"差距程度"，据此三档：
+
+      - 最大相对差距 > 0.05  → high   （高差距，结论可信）
+      - 0.01 < 差距 <= 0.05   → medium（中差距，需留意）
+      - 差距 <= 0.01（或无法计算）→ low（低差距，接近打平）
+
+    相对差距是对称的（|a-b| 对称），不偏袒任何一方，保证两方向公平。
+    """
+    max_gap = 0.0
+    for item in comparable_vals:
+        # item 为 (name, kv, wv) 或 (name, kv, wv, lower_better)，取第 2、3 位数值
+        kv, wv = item[1], item[2]
+        try:
+            a, b = float(kv), float(wv)
+        except (TypeError, ValueError):
+            continue
+        denom = max(abs(a), abs(b), 1e-12)
+        gap = abs(a - b) / denom
+        if gap > max_gap:
+            max_gap = gap
+    if max_gap > 0.05:
+        return "high"
+    if max_gap > 0.01:
+        return "medium"
+    return "low"
 
 
 def compare_solutions(kb_best: Optional[dict], wang_decision: Optional[dict],
@@ -1731,23 +1940,30 @@ def compare_solutions(kb_best: Optional[dict], wang_decision: Optional[dict],
             weights = None
             utility = None
 
-    # 判定：效用得分低者胜；平局默认综合调度（全局最优）
+    # 判定：效用得分低者胜；置信度按原始相对差距分档；打平输出 tie（不默认王博）
+    comparable = [d for d in deltas if d["better"] != "unknown"]
     if utility is not None and utility["kb"] != utility["wang"]:
         winner = "knowledge_base" if utility["kb"] < utility["wang"] else "wang"
-        confidence = "high" if abs(utility["kb"] - utility["wang"]) > 0.05 else "medium"
+        confidence = _confidence_by_relative_gap(comparable_vals)
         reason = (f"统一效用得分：知识库 {utility['kb']} vs 综合调度 {utility['wang']}，"
                   f"（熵权 {weights}）{'知识库方案' if winner == 'knowledge_base' else '综合调度'}更优")
     else:
-        # 无法定量（维度不足或持平）→ 退化为逐维度计数，综合调度优先
-        comparable = [d for d in deltas if d["better"] != "unknown"]
+        # 无法定量（维度不足或效用持平）→ 看是否存在严格更优维度；全打平则输出 tie
         wang_wins = sum(1 for d in comparable if d["better"] == "wang")
         kb_wins = sum(1 for d in comparable if d["better"] == "kb")
         if not comparable:
             winner, confidence, reason = "wang", "low", "无可比维度，默认采用全局最优的综合调度方案"
+        elif kb_wins == 0 and wang_wins == 0:
+            # 所有可比维度完全持平：诚实输出 tie，不默认王博，置信度为低差距
+            winner, confidence, reason = "tie", "low", \
+                f"知识库与综合调度在全部 {len(comparable)} 个可比维度完全持平，无显著差距"
         elif kb_wins == 0:
-            winner, confidence, reason = "wang", "high", \
+            winner, confidence, reason = "wang", "medium", \
                 f"综合调度在全部 {len(comparable)} 个可比维度均不劣于知识库方案（全局最优）"
-        elif wang_wins >= kb_wins:
+        elif wang_wins == 0:
+            winner, confidence, reason = "knowledge_base", "medium", \
+                f"知识库方案在全部 {len(comparable)} 个可比维度均不劣于综合调度方案"
+        elif wang_wins > kb_wins:
             winner, confidence, reason = "wang", "medium", \
                 f"综合调度 {wang_wins} 维更优、{kb_wins} 维落后，作为全局最优方案优先采用"
         else:
@@ -1801,6 +2017,200 @@ def compare_solutions(kb_best: Optional[dict], wang_decision: Optional[dict],
                   "公平对比，不改变分项出处的独立登记）；误差率同源「检测×恢复」组合表；"
                   "安全等级方向已统一为「越小越安全」（据 Schema 证据，与王博 g 口径一致）；"
                   "权重由熵权法从两方案数据导出，非拍脑袋等权",
+    }
+
+
+def _wang_method_metrics(sel: dict, data_type: Any) -> Optional[dict]:
+    """从任务二王博五元组（encryption/anomaly_detection/anomaly_recovery/dos_detection/
+    routing）按王博同源常量反查三个可比指标，供 ``_compare_methods`` 做熵权对比。
+
+    与 ``compare_solutions`` 中王博侧指标口径完全一致：
+      error_rate    = E_RATE[(det-1)*3 + (rec-1)]（检测×恢复联合误差）
+      security_level= G_LEVEL[enc-1]（加密安全等级，越小越安全）
+      total_delay_s = T1[enc-1]+T2[det-1]+T3[rec-1]+T4[dos-1]+T5[route-1]
+                      + T_TRANSFER[(route-1)*4+(data_type-1)] + T_DISPATCH
+    任一编号越界或缺 data_type（传输时延无法反查）时返回 None，宁缺勿造。
+    """
+    try:
+        from . import wang_algorithm as _wa  # 延迟导入，隔离依赖
+    except Exception:  # noqa: BLE001
+        return None
+    if not isinstance(sel, dict):
+        return None
+    enc = sel.get("encryption")
+    det = sel.get("anomaly_detection")
+    rec = sel.get("anomaly_recovery")
+    dos = sel.get("dos_detection")
+    route = sel.get("routing")
+    try:
+        dt = int(data_type)
+    except (TypeError, ValueError):
+        return None
+    def _idx(v, lo, hi):
+        try:
+            i = int(v)
+            return (i - 1) if lo <= i <= hi else None
+        except (TypeError, ValueError):
+            return None
+    e = _idx(enc, 1, 9)
+    d = _idx(det, 1, 3)
+    r = _idx(rec, 1, 3)
+    o = _idx(dos, 1, 3)
+    t = _idx(route, 1, 3)
+    if e is None or d is None or r is None or o is None or t is None:
+        return None
+    if not (1 <= dt <= 4):
+        return None
+    try:
+        err = float(_wa.E_RATE[d * 3 + r])
+        sec = float(_wa.G_LEVEL[e])
+        trans = float(_wa.T_TRANSFER[t * 4 + (dt - 1)])
+        exec_delay = float(_wa.T1[e])
+        total = (exec_delay + float(_wa.T2[d]) + float(_wa.T3[r])
+                 + float(_wa.T4[o]) + float(_wa.T5[t]) + trans + float(_wa.T_DISPATCH))
+    except Exception:  # noqa: BLE001
+        return None
+    return {
+        "encryption_no": enc,
+        "anomaly_detection": det,
+        "anomaly_recovery": rec,
+        "dos_detection": dos,
+        "route_algorithm_number": route,
+        "error_rate": err,
+        "security_level": sec,
+        "total_delay_s": total,
+        "execution_delay_s": exec_delay,
+        "transmission_delay_s": trans,
+    }
+
+
+def _compare_methods(kb_method: Optional[dict], wang_method: Optional[dict],
+                     data_type: Any) -> dict:
+    """任务二「知识库自荐五元组 vs 王博综合调度对照」的对称对比。
+
+    与 ``compare_solutions`` 完全同源、同一套判定算法（熵权法定权重 → 归一化加权
+    效用得分 → 分低者胜 → confidence 三档），仅输入不同：
+      - 知识库侧：kb_method（采集画像驱动，本身已带 total_delay_s/error_rate/
+        security_level）。
+      - 王博侧：wang_method 五元组（任务一约束驱动），指标由 ``_wang_method_metrics``
+        按王博同源口径反查补齐。
+    两者输入刻意不同（知识库=采集画像，王博=任务一约束），正是要对比的差异来源。
+
+    返回 { winner, confidence, utility, weights, deltas, kb_view, wang_view, reason }。
+    任一侧缺失指标（无法定量）时 confidence 为 low。
+    """
+    # 王博侧指标反查
+    wang_view = _wang_method_metrics(wang_method, data_type) if wang_method else None
+    if kb_method is None and wang_view is None:
+        return {"winner": "infeasible", "confidence": "low", "utility": None,
+                "weights": None, "deltas": [],
+                "kb_view": None, "wang_view": None,
+                "reason": "知识库与王博均未产出可行五元组，无法对比"}
+    if wang_view is None:
+        return {"winner": "knowledge_base", "confidence": "low", "utility": None,
+                "weights": None, "deltas": [],
+                "kb_view": kb_method, "wang_view": None,
+                "reason": "王博未产出可行五元组或指标无法反查，仅知识库方案可用"}
+    if kb_method is None:
+        return {"winner": "wang", "confidence": "low", "utility": None,
+                "weights": None, "deltas": [],
+                "kb_view": None, "wang_view": wang_view,
+                "reason": "知识库未产出可行五元组，仅王博方案可用"}
+
+    # 三个可比维度（与 compare_solutions 相同：total_delay_s / error_rate / security_level，
+    # 均越小越优）
+    kb_total = kb_method.get("total_delay_s")
+    wg_total = wang_view.get("total_delay_s")
+    kb_err = kb_method.get("error_rate")
+    wg_err = wang_view.get("error_rate")
+    kb_sec = kb_method.get("security_level")
+    wg_sec = wang_view.get("security_level")
+
+    dims = [
+        ("total_delay_s", kb_total, wg_total, "统一总时延越低越优"),
+        ("error_rate", kb_err, wg_err, "误差率越低越优"),
+        ("security_level", kb_sec, wg_sec, "安全等级越低越优（越小越安全）"),
+    ]
+
+    deltas = []
+    comparable_vals = []
+    for name, kv, wv, note in dims:
+        if kv is None or wv is None:
+            deltas.append({"dimension": name, "kb": kv, "wang": wv, "delta": None,
+                           "better": "unknown", "reason": "任一方该维度缺失，不参与判定",
+                           "note": note, "is_component": False})
+            continue
+        delta = round(wv - kv, 8)
+        better = "wang" if wv < kv else ("kb" if wv > kv else "tie")
+        reason = ("王博更优" if better == "wang" else
+                  "知识库更优" if better == "kb" else "两者持平")
+        deltas.append({"dimension": name, "kb": kv, "wang": wv, "delta": delta,
+                       "better": better, "reason": reason, "note": note,
+                       "is_component": False})
+        comparable_vals.append((name, kv, wv))
+
+    weights = None
+    utility = None
+    if len(comparable_vals) >= 2:
+        mat = [[-kv, -wv] for (_, kv, wv) in comparable_vals]  # 越小越优 → 取负正向化
+        matrix = [[mat[j][i] for j in range(len(mat))] for i in range(2)]
+        try:
+            w_vec = _entropy_weights(matrix)
+            weights = {comparable_vals[i][0]: round(w_vec[i], 6)
+                       for i in range(len(comparable_vals))}
+            kb_util = 0.0
+            wg_util = 0.0
+            for i, (name, kv, wv) in enumerate(comparable_vals):
+                lo, hi = min(kv, wv), max(kv, wv)
+                span = hi - lo
+                if span == 0:
+                    kvn = wvn = 0.0
+                else:
+                    kvn = (kv - lo) / span
+                    wvn = (wv - lo) / span
+                kb_util += w_vec[i] * kvn
+                wg_util += w_vec[i] * wvn
+            utility = {"kb": round(kb_util, 6), "wang": round(wg_util, 6)}
+        except Exception:  # noqa: BLE001
+            weights = None
+            utility = None
+
+    if utility is not None and utility["kb"] != utility["wang"]:
+        winner = "knowledge_base" if utility["kb"] < utility["wang"] else "wang"
+        confidence = _confidence_by_relative_gap(comparable_vals)
+        reason = (f"统一效用得分：知识库 {utility['kb']} vs 王博 {utility['wang']}，"
+                  f"（熵权 {weights}）{'知识库' if winner == 'knowledge_base' else '王博'}更优")
+    else:
+        comparable = [d for d in deltas if d["better"] != "unknown"]
+        wang_wins = sum(1 for d in comparable if d["better"] == "wang")
+        kb_wins = sum(1 for d in comparable if d["better"] == "kb")
+        if not comparable:
+            winner, confidence, reason = "wang", "low", "无可比维度，默认采用全局最优的王博方案"
+        elif kb_wins == 0 and wang_wins == 0:
+            winner, confidence, reason = "tie", "low", \
+                f"知识库与王博在全部 {len(comparable)} 个可比维度完全持平，无显著差距"
+        elif kb_wins == 0:
+            winner, confidence, reason = "wang", "medium", \
+                f"王博在全部 {len(comparable)} 个可比维度均不劣于知识库方案（全局最优）"
+        elif wang_wins == 0:
+            winner, confidence, reason = "knowledge_base", "medium", \
+                f"知识库方案在全部 {len(comparable)} 个可比维度均不劣于王博方案"
+        elif wang_wins > kb_wins:
+            winner, confidence, reason = "wang", "medium", \
+                f"王博 {wang_wins} 维更优、{kb_wins} 维落后，作为全局最优方案优先采用"
+        else:
+            winner, confidence, reason = "knowledge_base", "medium", \
+                f"知识库 {kb_wins} 维更优、王博 {wang_wins} 维落后，建议复核王博约束"
+
+    return {
+        "winner": winner,
+        "confidence": confidence,
+        "utility": utility,
+        "weights": weights,
+        "deltas": deltas,
+        "kb_view": kb_method,
+        "wang_view": wang_view,
+        "reason": reason,
     }
 
 
@@ -2379,6 +2789,257 @@ def _dual_final_reason(result_a: dict, result_b: dict, effect: str) -> str:
             f"反馈效果={effect}，未改变结论")
 
 
+# ---------------------------------------------------------------------------
+# 电网原始数据驱动的案例库模式（用户 2026-12-09 需求）
+# ---------------------------------------------------------------------------
+# 与既有"约束驱动"路径完全隔离：仅当请求携带 grid_state / realtime_grid_state 时启用。
+# 200 条合成案例按 (n, seed, n_nodes) 缓存，进程内只生成一次（生成约 24s）。
+_CASE_LIBRARY_CACHE: Dict[tuple, dict] = {}
+
+
+def get_case_library(n: int = 200, seed: int = 20261209,
+                     n_nodes: int = 50, *, regenerate: bool = False) -> dict:
+    """取得（或首次生成）电网案例库；同参数幂等返回，不重复求解 200 次。"""
+    key = (int(n), int(seed), int(n_nodes))
+    if regenerate or key not in _CASE_LIBRARY_CACHE:
+        from .grid_case_kb import generate_grid_cases
+        _CASE_LIBRARY_CACHE[key] = generate_grid_cases(
+            n=n, seed=seed, n_nodes=n_nodes)
+    return _CASE_LIBRARY_CACHE[key]
+
+
+def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
+    """案例模式入口：输入电网原始数据，输出匹配到的五元组安全策略 + 任务一/二口径。
+
+    输入（request 内任一即可）：
+      grid_state          —— 外部传入的电网原始状态（邻接矩阵 + 节点/链路特征）
+      realtime_grid_state —— 为 True 时现场生成一条模拟实时数据作为输入
+      case_config         —— {n, seed, n_nodes} 案例库参数（默认 200 条）
+      hard_constraints    —— 系统最低约束覆盖（默认 total_delay 1.5 / error 0.08 / sec 3）
+
+    输出保持与 /kb/recommend 兼容的 task1 / task2 结构，便于前端复用渲染：
+      task1 = 最相似历史案例（含相似度、原始数据结构摘要）
+      task2 = 该案例的五元组策略（kb_method）+ 说明；无可行策略时 ok=False。
+    """
+    from .grid_case_kb import (match_case, make_realtime_grid_state,
+                               grid_state_summary, DEFAULT_HARD_CONSTRAINTS)
+
+    cfg = dict(request.get("case_config") or {})
+    n = int(cfg.get("n", 200))
+    seed = int(cfg.get("seed", 20261209))
+    n_nodes = int(cfg.get("n_nodes", 50))
+
+    grid_state = request.get("grid_state")
+    generated = False
+    if not grid_state and request.get("realtime_grid_state"):
+        rt_seed = request.get("realtime_seed")
+        grid_state = make_realtime_grid_state(
+            seed=int(rt_seed) if rt_seed is not None else None,
+            n_nodes=n_nodes)
+        generated = True
+    if not grid_state:
+        return {"ok": False, "error": "missing_grid_state",
+                "detail": "案例模式需要 grid_state 或 realtime_grid_state=true",
+                "task1": None, "task2": None}
+
+    library = get_case_library(n=n, seed=seed, n_nodes=n_nodes)
+    # 案例库健康诊断：策略求解状态统计随响应返回，便于区分"无解"与"求解器不可用"。
+    _status_stat: Dict[str, int] = {}
+    for _c in library.get("cases", []):
+        _s = _c.get("strategy_status") or "unknown"
+        _status_stat[_s] = _status_stat.get(_s, 0) + 1
+    _sample_note = next((c.get("strategy_note") for c in library.get("cases", [])
+                         if c.get("strategy_note")), "")
+
+    # 四维约束：优先从新输入的实时电网数据推导（对象化的需求约束），
+    # 用于校验匹配到的历史样本策略是否满足；显式传 hard_constraints 时覆盖。
+    from .grid_case_kb import _derive_constraints, _rng
+    derived = None
+    try:
+        derived = _derive_constraints(grid_state, _rng(0))
+    except Exception:  # noqa: BLE001
+        derived = None
+    hard = dict(DEFAULT_HARD_CONSTRAINTS)
+    # 把推导出的四维约束映射到硬约束键（时延/误差/安全；data_type 用于策略传输时延查表，已内嵌）
+    if derived:
+        hard = {
+            "total_delay_s": derived.get("max_delay_s", DEFAULT_HARD_CONSTRAINTS["total_delay_s"]),
+            "error_rate": derived.get("max_error_rate", DEFAULT_HARD_CONSTRAINTS["error_rate"]),
+            "security_level": derived.get("min_security_level", DEFAULT_HARD_CONSTRAINTS["security_level"]),
+        }
+    if request.get("hard_constraints"):
+        hard.update(request["hard_constraints"])
+    matched = match_case(grid_state, library["cases"], hard_constraints=hard, top_k=1)
+
+    # 综合调度（王博）五元组：用同一组四维约束（derived）喂王博 multi_object 真实求解，
+    # 与知识库匹配到的历史案例五元组（kb_method）做同口径对照，供前端展示两者比较。
+    from .grid_case_kb import _solve_strategy, _strategy_metrics
+    wang_result = None
+    if derived:
+        try:
+            wang_result = _solve_strategy(derived)
+        except Exception as _e:  # noqa: BLE001
+            wang_result = {"strategy": None, "strategy_status": "solver_unavailable",
+                           "strategy_note": f"{type(_e).__name__}: {_e}"}
+    wang_method = None
+    if wang_result and wang_result.get("strategy"):
+        ws = wang_result["strategy"]
+        wm = _strategy_metrics(ws, derived)
+        wang_method = {
+            "encryption": ws.get("encryption"),
+            "anomaly_detection": ws.get("anomaly_detection"),
+            "anomaly_recovery": ws.get("anomaly_recovery"),
+            "dos_detection": ws.get("dos_detection"),
+            "routing": ws.get("routing"),
+            "total_delay_s": wm.get("total_delay_s"),
+            "error_rate": wm.get("error_rate"),
+            "security_level": wm.get("security_level"),
+            "objective_value": wang_result.get("objective_value"),
+            "strategy_status": wang_result.get("strategy_status"),
+            "strategy_note": wang_result.get("strategy_note"),
+        }
+
+    # 任务一：最相似历史案例（原始数据的摘要 + 相似度），不输出完整矩阵
+    best_case = matched["best"]
+    task1 = {
+        "ok": bool(best_case),
+        "mode": "grid_case",
+        "query": grid_state_summary(grid_state),
+        "query_generated": generated,
+        "best": None,
+        "reason": matched["reason"],
+        "case_count": len(library["cases"]),
+        "config": library["config"],
+    }
+    task2 = {
+        "ok": bool(best_case and best_case.get("strategy")),
+        "mode": "grid_case",
+        "kb_method": None,
+        "wang_method": wang_method,
+        "method_comparison": None,
+        "reason": matched["reason"],
+    }
+    if best_case:
+        # 从案例库取完整 case 以生成摘要（best 只带精简字段）
+        cid = best_case["case_id"]
+        full = next((c for c in library["cases"] if c.get("case_id") == cid), None)
+        task1["best"] = {
+            "case_id": cid,
+            "score": best_case.get("score"),
+            "grid_state": grid_state_summary(full["grid_state"]) if full else None,
+            "constraints": best_case.get("constraints"),
+            "source_kind": best_case.get("source_kind"),
+            "source_ref": best_case.get("source_ref"),
+        }
+        s = best_case.get("strategy")
+        if s:
+            task2["kb_method"] = {
+                "encryption": s.get("encryption"),
+                "anomaly_detection": s.get("anomaly_detection"),
+                "anomaly_recovery": s.get("anomaly_recovery"),
+                "dos_detection": s.get("dos_detection"),
+                "routing": s.get("routing"),
+                "total_delay_s": (best_case.get("metrics") or {}).get("total_delay_s"),
+                "error_rate": (best_case.get("metrics") or {}).get("error_rate"),
+                "security_level": (best_case.get("metrics") or {}).get("security_level"),
+                "case_id": cid,
+                "strategy_status": best_case.get("strategy_status"),
+                "source_ref": best_case.get("source_ref"),
+            }
+    # 案例库精简清单（供前端"历史案例可视化表格"）：每条只含关键字段，
+    # 不返回完整 50×50 邻接矩阵与逐节点/逐链路明细（体积过大、且前端无需）。
+    case_library_summary = []
+    for _c in library.get("cases", []):
+        _gs = _c.get("grid_state") or {}
+        _st = _c.get("strategy") or {}
+        _cs = _c.get("constraints") or {}
+        _sm = grid_state_summary(_gs)
+        case_library_summary.append({
+            "case_id": _c.get("case_id"),
+            "n_nodes": _gs.get("n_nodes"),
+            "n_edges": _gs.get("n_edges"),
+            "data_type": _cs.get("data_type"),
+            "max_delay_s": _cs.get("max_delay_s"),
+            "max_error_rate": _cs.get("max_error_rate"),
+            "min_security_level": _cs.get("min_security_level"),
+            "encryption": _st.get("encryption"),
+            "anomaly_detection": _st.get("anomaly_detection"),
+            "anomaly_recovery": _st.get("anomaly_recovery"),
+            "dos_detection": _st.get("dos_detection"),
+            "routing": _st.get("routing"),
+            "objective_value": _c.get("objective_value"),
+            "strategy_status": _c.get("strategy_status"),
+            "node_delay_mean_ms": round(
+                (sum((_sm.get("node_means") or {}).get(k, 0.0)
+                      for k in ("calc", "comm", "payload", "cmd")) / 4.0), 4),
+            "link_delay_mean_ms": (_sm.get("link_means") or {}).get("delay"),
+            # —— 八维电网原始数据（节点四时延 + 链路四特征，全网均值）——
+            "grid_8d": {
+                "node_calc_ms": (_sm.get("node_means") or {}).get("calc"),
+                "node_comm_ms": (_sm.get("node_means") or {}).get("comm"),
+                "node_payload_ms": (_sm.get("node_means") or {}).get("payload"),
+                "node_cmd_ms": (_sm.get("node_means") or {}).get("cmd"),
+                "link_up_kbps": (_sm.get("link_means") or {}).get("up"),
+                "link_down_kbps": (_sm.get("link_means") or {}).get("down"),
+                "link_delay_ms": (_sm.get("link_means") or {}).get("delay"),
+                "link_loss": (_sm.get("link_means") or {}).get("loss"),
+            },
+        })
+    # 最终融合决策：两路五元组（知识库匹配 vs 王博综合调度）一致 → 直接采纳；
+    # 不一致 → 用「时延/误差/安全」熵权法对两路打分，效用低者胜（含拓扑/状态一致性语义）。
+    kb_method = task2.get("kb_method")
+    final_decision = None
+    if kb_method and wang_method:
+        kb_tuple = [kb_method.get(k) for k in
+                    ("encryption", "anomaly_detection", "anomaly_recovery",
+                     "dos_detection", "routing")]
+        wg_tuple = [wang_method.get(k) for k in
+                    ("encryption", "anomaly_detection", "anomaly_recovery",
+                     "dos_detection", "routing")]
+        _dt = (derived or {}).get("data_type") or \
+              (best_case.get("constraints") or {}).get("data_type") or 1
+        if kb_tuple == wg_tuple:
+            final_decision = {
+                "decision": "consistent",
+                "winner": "both",
+                "final_method": {k: kb_method.get(k) for k in
+                                 ("encryption", "anomaly_detection", "anomaly_recovery",
+                                  "dos_detection", "routing")},
+                "reason": "知识库匹配五元组与王博综合调度五元组完全一致，直接采纳该全局最优策略",
+                "comparison": None,
+            }
+        else:
+            cmp = _compare_methods(kb_method, wang_method, _dt)
+            winner_method = (kb_method if cmp.get("winner") == "knowledge_base"
+                             else wang_method)
+            final_decision = {
+                "decision": "divergent",
+                "winner": cmp.get("winner"),
+                "final_method": {k: winner_method.get(k) for k in
+                                 ("encryption", "anomaly_detection", "anomaly_recovery",
+                                  "dos_detection", "routing")},
+                "reason": "两路五元组不一致，按「时延/误差/安全」熵权法打分选优：" + str(cmp.get("reason")),
+                "comparison": cmp,
+            }
+        task2["method_comparison"] = final_decision.get("comparison")
+
+    return {
+        "ok": bool(task2["ok"]),
+        "mode": "grid_case",
+        "task1": task1,
+        "task2": task2,
+        "constraint_check": matched.get("constraint_check"),
+        "fallback_trail": matched.get("fallback_trail"),
+        "derived_constraints": derived,
+        "hard_constraints": hard,
+        "similarity_method": matched.get("similarity_method"),
+        "final_decision": final_decision,
+        "case_health": {"strategy_status": _status_stat, "sample_note": _sample_note},
+        "case_library_summary": case_library_summary,
+        "sources": ["grid_case_kb:synthetic", "wang_algorithm:multi_object"],
+    }
+
+
 def reset_caches() -> None:
     """清空进程内三级缓存、重演基线、冷跑计时与数据集加载缓存（测试隔离用）。"""
     _ENUM_MEMO.clear()
@@ -2387,3 +3048,4 @@ def reset_caches() -> None:
     _REPLAY_INDEX.clear()
     _COLD_TIMING.clear()
     _DATASET_CACHE.clear()
+    _CASE_LIBRARY_CACHE.clear()
