@@ -2214,6 +2214,111 @@ def _compare_methods(kb_method: Optional[dict], wang_method: Optional[dict],
     }
 
 
+def _compare_methods_two_dim(kb_method: Optional[dict], wang_method: Optional[dict]) -> dict:
+    """两维对比（剔除安全等级）：只用「时延 + 误差率」熵权打分，效用低者胜。
+
+    用户口径 2026-12-10：安全等级概念较虚、难以量化比较，打分评估中剔除，
+    仅保留总时延(total_delay_s) 与 误差率(error_rate) 两个确切指标。
+    方法与 _compare_methods 同源（熵权定权重 → min-max 归一化 → 效用低者胜）。
+    """
+    if kb_method is None and wang_method is None:
+        return {"winner": "infeasible", "confidence": "low", "utility": None,
+                "weights": None, "deltas": [],
+                "kb_view": None, "wang_view": None,
+                "reason": "知识库与综合调度均未产出可行五元组"}
+    if wang_method is None:
+        return {"winner": "knowledge_base", "confidence": "low", "utility": None,
+                "weights": None, "deltas": [],
+                "kb_view": kb_method, "wang_view": None,
+                "reason": "综合调度未产出可行五元组，仅知识库方案可用"}
+    if kb_method is None:
+        return {"winner": "wang", "confidence": "low", "utility": None,
+                "weights": None, "deltas": [],
+                "kb_view": None, "wang_view": wang_method,
+                "reason": "知识库未产出可行五元组，仅综合调度方案可用"}
+
+    dims = [
+        ("total_delay_s", kb_method.get("total_delay_s"), wang_method.get("total_delay_s"),
+         "总时延越低越优"),
+        ("error_rate", kb_method.get("error_rate"), wang_method.get("error_rate"),
+         "误差率越低越优"),
+    ]
+    deltas = []
+    comparable_vals = []
+    for name, kv, wv, note in dims:
+        if kv is None or wv is None:
+            deltas.append({"dimension": name, "kb": kv, "wang": wv, "delta": None,
+                           "better": "unknown", "reason": "任一方该维度缺失",
+                           "note": note})
+            continue
+        delta = round(wv - kv, 8)
+        better = "wang" if wv < kv else ("kb" if wv > kv else "tie")
+        reason = ("综合调度更优" if better == "wang" else
+                  "知识库更优" if better == "kb" else "两者持平")
+        deltas.append({"dimension": name, "kb": kv, "wang": wv, "delta": delta,
+                       "better": better, "reason": reason, "note": note})
+        comparable_vals.append((name, kv, wv))
+
+    weights = None
+    utility = None
+    if len(comparable_vals) >= 2:
+        mat = [[-kv, -wv] for (_, kv, wv) in comparable_vals]
+        matrix = [[mat[j][i] for j in range(len(mat))] for i in range(2)]
+        try:
+            w_vec = _entropy_weights(matrix)
+            weights = {comparable_vals[i][0]: round(w_vec[i], 6)
+                       for i in range(len(comparable_vals))}
+            kb_util = 0.0
+            wg_util = 0.0
+            for i, (name, kv, wv) in enumerate(comparable_vals):
+                lo, hi = min(kv, wv), max(kv, wv)
+                span = hi - lo
+                if span == 0:
+                    kvn = wvn = 0.0
+                else:
+                    kvn = (kv - lo) / span
+                    wvn = (wv - lo) / span
+                kb_util += w_vec[i] * kvn
+                wg_util += w_vec[i] * wvn
+            utility = {"kb": round(kb_util, 6), "wang": round(wg_util, 6)}
+        except Exception:  # noqa: BLE001
+            weights = None
+            utility = None
+
+    if utility is not None and utility["kb"] != utility["wang"]:
+        winner = "knowledge_base" if utility["kb"] < utility["wang"] else "wang"
+        confidence = _confidence_by_relative_gap(comparable_vals)
+        reason = (f"两维效用得分：知识库 {utility['kb']} vs 综合调度 {utility['wang']}，"
+                  f"（熵权 {weights}）{'知识库' if winner == 'knowledge_base' else '综合调度'}更优")
+    else:
+        comparable = [d for d in deltas if d["better"] != "unknown"]
+        wang_wins = sum(1 for d in comparable if d["better"] == "wang")
+        kb_wins = sum(1 for d in comparable if d["better"] == "kb")
+        if not comparable:
+            winner, confidence, reason = "wang", "low", "无可比维度，默认采用综合调度方案"
+        elif kb_wins == 0 and wang_wins == 0:
+            winner, confidence, reason = "tie", "low", "知识库与综合调度在两维完全持平"
+        elif kb_wins == 0:
+            winner, confidence, reason = "wang", "medium", "综合调度在两维均不劣于知识库方案"
+        elif wang_wins == 0:
+            winner, confidence, reason = "knowledge_base", "medium", "知识库方案在两维均不劣于综合调度"
+        elif wang_wins > kb_wins:
+            winner, confidence, reason = "wang", "medium", "综合调度在两维更优，优先采用"
+        else:
+            winner, confidence, reason = "knowledge_base", "medium", "知识库方案在两维更优"
+
+    return {
+        "winner": winner,
+        "confidence": confidence,
+        "utility": utility,
+        "weights": weights,
+        "deltas": deltas,
+        "kb_view": kb_method,
+        "wang_view": wang_method,
+        "reason": reason,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 主求解入口
 # ---------------------------------------------------------------------------
@@ -2798,52 +2903,56 @@ _CASE_LIBRARY_CACHE: Dict[tuple, dict] = {}
 
 
 def get_case_library(n: int = 200, seed: int = 20261209,
-                     n_nodes: int = 50, *, regenerate: bool = False) -> dict:
-    """取得（或首次生成）电网案例库；同参数幂等返回，不重复求解 200 次。"""
-    key = (int(n), int(seed), int(n_nodes))
+                     n_edges: int = 8, *, regenerate: bool = False) -> dict:
+    """取得（或首次生成）边级电网案例库；同参数幂等返回，不重复求解 200 次。"""
+    key = (int(n), int(seed), int(n_edges))
     if regenerate or key not in _CASE_LIBRARY_CACHE:
-        from .grid_case_kb import generate_grid_cases
-        _CASE_LIBRARY_CACHE[key] = generate_grid_cases(
-            n=n, seed=seed, n_nodes=n_nodes)
+        from .grid_case_kb import generate_edge_cases
+        _CASE_LIBRARY_CACHE[key] = generate_edge_cases(
+            n=n, seed=seed, n_edges=n_edges)
     return _CASE_LIBRARY_CACHE[key]
 
 
 def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
-    """案例模式入口：输入电网原始数据，输出匹配到的五元组安全策略 + 任务一/二口径。
+    """案例模式入口：输入单条边（路由器→安全中心）的五维数据，输出匹配到的五元组策略。
 
     输入（request 内任一即可）：
-      grid_state          —— 外部传入的电网原始状态（邻接矩阵 + 节点/链路特征）
-      realtime_grid_state —— 为 True 时现场生成一条模拟实时数据作为输入
-      case_config         —— {n, seed, n_nodes} 案例库参数（默认 200 条）
-      hard_constraints    —— 系统最低约束覆盖（默认 total_delay 1.5 / error 0.08 / sec 3）
+      link_state          —— 外部传入的某条边的五维数据（采集/计算/通信时延 + 丢包 + data_type）
+      realtime_link_state —— 为 True 时现场生成一条模拟实时五维数据作为输入
+      realtime_seed       —— 实时数据的确定性种子（决定采集哪条边 + 五维数值）
+      case_config         —— {n, seed, n_edges} 案例库参数（默认 200 条 / 8 边）
 
-    输出保持与 /kb/recommend 兼容的 task1 / task2 结构，便于前端复用渲染：
-      task1 = 最相似历史案例（含相似度、原始数据结构摘要）
-      task2 = 该案例的五元组策略（kb_method）+ 说明；无可行策略时 ok=False。
+    口径（用户 2026-12-10）：
+      - 每条边有固定四维约束（时延/误差/安全/类型），约束是预先固定的，不随实时数据推导。
+      - 历史样本按 data_type 严格分类，匹配严格同等级、禁止跨级。
+      - 知识库五元组 = 匹配到的最优历史样本的五元组（不再实时求解）。
+      - 综合调度五元组 = 用该边固定约束喂王博 multi_object 求解。
+      - 对比只用「时延 + 误差率」两维熵权打分，剔除安全等级。
     """
-    from .grid_case_kb import (match_case, make_realtime_grid_state,
-                               grid_state_summary, DEFAULT_HARD_CONSTRAINTS)
+    from .grid_case_kb import (match_case, make_realtime_link_state,
+                               link_state_summary, edge_constraint_summary,
+                               build_edge_constraints, _solve_strategy, _strategy_metrics)
 
     cfg = dict(request.get("case_config") or {})
     n = int(cfg.get("n", 200))
     seed = int(cfg.get("seed", 20261209))
-    n_nodes = int(cfg.get("n_nodes", 50))
+    n_edges = int(cfg.get("n_edges", 8))
 
-    grid_state = request.get("grid_state")
+    link_state = request.get("link_state")
     generated = False
-    if not grid_state and request.get("realtime_grid_state"):
+    if not link_state and request.get("realtime_link_state"):
         rt_seed = request.get("realtime_seed")
-        grid_state = make_realtime_grid_state(
-            seed=int(rt_seed) if rt_seed is not None else None,
-            n_nodes=n_nodes)
+        link_state = make_realtime_link_state(
+            seed=int(rt_seed) if rt_seed is not None else None)
         generated = True
-    if not grid_state:
-        return {"ok": False, "error": "missing_grid_state",
-                "detail": "案例模式需要 grid_state 或 realtime_grid_state=true",
+    if not link_state:
+        return {"ok": False, "error": "missing_link_state",
+                "detail": "案例模式需要 link_state 或 realtime_link_state=true",
                 "task1": None, "task2": None}
 
-    library = get_case_library(n=n, seed=seed, n_nodes=n_nodes)
-    # 案例库健康诊断：策略求解状态统计随响应返回，便于区分"无解"与"求解器不可用"。
+    library = get_case_library(n=n, seed=seed, n_edges=n_edges)
+    edges = library.get("edges", [])
+    # 案例库健康诊断
     _status_stat: Dict[str, int] = {}
     for _c in library.get("cases", []):
         _s = _c.get("strategy_status") or "unknown"
@@ -2851,40 +2960,23 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
     _sample_note = next((c.get("strategy_note") for c in library.get("cases", [])
                          if c.get("strategy_note")), "")
 
-    # 四维约束：优先从新输入的实时电网数据推导（对象化的需求约束），
-    # 用于校验匹配到的历史样本策略是否满足；显式传 hard_constraints 时覆盖。
-    from .grid_case_kb import _derive_constraints, _rng
-    derived = None
-    try:
-        derived = _derive_constraints(grid_state, _rng(0))
-    except Exception:  # noqa: BLE001
-        derived = None
-    hard = dict(DEFAULT_HARD_CONSTRAINTS)
-    # 把推导出的四维约束映射到硬约束键（时延/误差/安全；data_type 用于策略传输时延查表，已内嵌）
-    if derived:
-        hard = {
-            "total_delay_s": derived.get("max_delay_s", DEFAULT_HARD_CONSTRAINTS["total_delay_s"]),
-            "error_rate": derived.get("max_error_rate", DEFAULT_HARD_CONSTRAINTS["error_rate"]),
-            "security_level": derived.get("min_security_level", DEFAULT_HARD_CONSTRAINTS["security_level"]),
-        }
-    if request.get("hard_constraints"):
-        hard.update(request["hard_constraints"])
-    matched = match_case(grid_state, library["cases"], hard_constraints=hard, top_k=1)
+    # 该边固定四维约束：由实时五维数据的 data_type + edge_id 定位到所属边
+    q_edge_id = link_state.get("edge_id")
+    edge_constraint = next((e for e in edges if e.get("edge_id") == q_edge_id), None)
+    if edge_constraint is None:
+        # 兜底：按 data_type 找一条同类型边
+        edge_constraint = next((e for e in edges
+                                if e.get("data_type") == link_state.get("data_type")), edges[0])
 
-    # 综合调度（王博）五元组：用同一组四维约束（derived）喂王博 multi_object 真实求解，
-    # 与知识库匹配到的历史案例五元组（kb_method）做同口径对照，供前端展示两者比较。
-    from .grid_case_kb import _solve_strategy, _strategy_metrics
-    wang_result = None
-    if derived:
-        try:
-            wang_result = _solve_strategy(derived)
-        except Exception as _e:  # noqa: BLE001
-            wang_result = {"strategy": None, "strategy_status": "solver_unavailable",
-                           "strategy_note": f"{type(_e).__name__}: {_e}"}
+    matched = match_case(link_state, library["cases"],
+                         edge_constraint=edge_constraint, top_k=1)
+
+    # 综合调度（王博）五元组：用该边固定四维约束求解
+    wang_result = _solve_strategy(edge_constraint)
     wang_method = None
     if wang_result and wang_result.get("strategy"):
         ws = wang_result["strategy"]
-        wm = _strategy_metrics(ws, derived)
+        wm = _strategy_metrics(ws, edge_constraint)
         wang_method = {
             "encryption": ws.get("encryption"),
             "anomaly_detection": ws.get("anomaly_detection"),
@@ -2899,12 +2991,11 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
             "strategy_note": wang_result.get("strategy_note"),
         }
 
-    # 任务一：最相似历史案例（原始数据的摘要 + 相似度），不输出完整矩阵
     best_case = matched["best"]
     task1 = {
         "ok": bool(best_case),
         "mode": "grid_case",
-        "query": grid_state_summary(grid_state),
+        "query": link_state_summary(link_state),
         "query_generated": generated,
         "best": None,
         "reason": matched["reason"],
@@ -2920,13 +3011,12 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
         "reason": matched["reason"],
     }
     if best_case:
-        # 从案例库取完整 case 以生成摘要（best 只带精简字段）
         cid = best_case["case_id"]
         full = next((c for c in library["cases"] if c.get("case_id") == cid), None)
         task1["best"] = {
             "case_id": cid,
             "score": best_case.get("score"),
-            "grid_state": grid_state_summary(full["grid_state"]) if full else None,
+            "link_state": link_state_summary(full["link_state"]) if full else None,
             "constraints": best_case.get("constraints"),
             "source_kind": best_case.get("source_kind"),
             "source_ref": best_case.get("source_ref"),
@@ -2946,19 +3036,21 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
                 "strategy_status": best_case.get("strategy_status"),
                 "source_ref": best_case.get("source_ref"),
             }
-    # 案例库精简清单（供前端"历史案例可视化表格"）：每条只含关键字段，
-    # 不返回完整 50×50 邻接矩阵与逐节点/逐链路明细（体积过大、且前端无需）。
+
+    # 案例库精简清单（供前端"历史案例可视化表格"）
     case_library_summary = []
     for _c in library.get("cases", []):
-        _gs = _c.get("grid_state") or {}
+        _ls = _c.get("link_state") or {}
         _st = _c.get("strategy") or {}
         _cs = _c.get("constraints") or {}
-        _sm = grid_state_summary(_gs)
         case_library_summary.append({
             "case_id": _c.get("case_id"),
-            "n_nodes": _gs.get("n_nodes"),
-            "n_edges": _gs.get("n_edges"),
-            "data_type": _cs.get("data_type"),
+            "edge_id": _ls.get("edge_id"),
+            "data_type": _ls.get("data_type"),
+            "collect_delay_ms": _ls.get("collect_delay_ms"),
+            "calc_delay_ms": _ls.get("calc_delay_ms"),
+            "comm_delay_ms": _ls.get("comm_delay_ms"),
+            "loss_rate": _ls.get("loss_rate"),
             "max_delay_s": _cs.get("max_delay_s"),
             "max_error_rate": _cs.get("max_error_rate"),
             "min_security_level": _cs.get("min_security_level"),
@@ -2969,24 +3061,9 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
             "routing": _st.get("routing"),
             "objective_value": _c.get("objective_value"),
             "strategy_status": _c.get("strategy_status"),
-            "node_delay_mean_ms": round(
-                (sum((_sm.get("node_means") or {}).get(k, 0.0)
-                      for k in ("calc", "comm", "payload", "cmd")) / 4.0), 4),
-            "link_delay_mean_ms": (_sm.get("link_means") or {}).get("delay"),
-            # —— 八维电网原始数据（节点四时延 + 链路四特征，全网均值）——
-            "grid_8d": {
-                "node_calc_ms": (_sm.get("node_means") or {}).get("calc"),
-                "node_comm_ms": (_sm.get("node_means") or {}).get("comm"),
-                "node_payload_ms": (_sm.get("node_means") or {}).get("payload"),
-                "node_cmd_ms": (_sm.get("node_means") or {}).get("cmd"),
-                "link_up_kbps": (_sm.get("link_means") or {}).get("up"),
-                "link_down_kbps": (_sm.get("link_means") or {}).get("down"),
-                "link_delay_ms": (_sm.get("link_means") or {}).get("delay"),
-                "link_loss": (_sm.get("link_means") or {}).get("loss"),
-            },
         })
-    # 最终融合决策：两路五元组（知识库匹配 vs 王博综合调度）一致 → 直接采纳；
-    # 不一致 → 用「时延/误差/安全」熵权法对两路打分，效用低者胜（含拓扑/状态一致性语义）。
+
+    # 最终融合决策：两路五元组一致 → 直接采纳；不一致 → 「时延/误差」两维熵权打分。
     kb_method = task2.get("kb_method")
     final_decision = None
     if kb_method and wang_method:
@@ -2996,20 +3073,21 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
         wg_tuple = [wang_method.get(k) for k in
                     ("encryption", "anomaly_detection", "anomaly_recovery",
                      "dos_detection", "routing")]
-        _dt = (derived or {}).get("data_type") or \
-              (best_case.get("constraints") or {}).get("data_type") or 1
         if kb_tuple == wg_tuple:
+            # 两路一致时也计算两维熵权对比，供前端「策略演示」展示权重/效用分的完整推导；
+            # 此时两维各自 span=0、无区分度，熵权权重退化为 [0,0]，效用分均为 0。
+            cmp = _compare_methods_two_dim(kb_method, wang_method)
             final_decision = {
                 "decision": "consistent",
                 "winner": "both",
                 "final_method": {k: kb_method.get(k) for k in
                                  ("encryption", "anomaly_detection", "anomaly_recovery",
                                   "dos_detection", "routing")},
-                "reason": "知识库匹配五元组与王博综合调度五元组完全一致，直接采纳该全局最优策略",
-                "comparison": None,
+                "reason": "知识库匹配五元组与综合调度五元组完全一致，直接采纳",
+                "comparison": cmp,
             }
         else:
-            cmp = _compare_methods(kb_method, wang_method, _dt)
+            cmp = _compare_methods_two_dim(kb_method, wang_method)
             winner_method = (kb_method if cmp.get("winner") == "knowledge_base"
                              else wang_method)
             final_decision = {
@@ -3018,7 +3096,7 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
                 "final_method": {k: winner_method.get(k) for k in
                                  ("encryption", "anomaly_detection", "anomaly_recovery",
                                   "dos_detection", "routing")},
-                "reason": "两路五元组不一致，按「时延/误差/安全」熵权法打分选优：" + str(cmp.get("reason")),
+                "reason": "两路五元组不一致，按「时延/误差率」熵权法打分选优：" + str(cmp.get("reason")),
                 "comparison": cmp,
             }
         task2["method_comparison"] = final_decision.get("comparison")
@@ -3028,14 +3106,14 @@ def recommend_by_grid_state(request: dict, dataset: Any = None) -> dict:
         "mode": "grid_case",
         "task1": task1,
         "task2": task2,
+        "edge_constraint": edge_constraint_summary(edge_constraint),
         "constraint_check": matched.get("constraint_check"),
         "fallback_trail": matched.get("fallback_trail"),
-        "derived_constraints": derived,
-        "hard_constraints": hard,
         "similarity_method": matched.get("similarity_method"),
         "final_decision": final_decision,
         "case_health": {"strategy_status": _status_stat, "sample_note": _sample_note},
         "case_library_summary": case_library_summary,
+        "edges": [edge_constraint_summary(e) for e in edges],
         "sources": ["grid_case_kb:synthetic", "wang_algorithm:multi_object"],
     }
 

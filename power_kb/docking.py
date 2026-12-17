@@ -586,9 +586,10 @@ class DockingGateway:
         if mods is None:
             return {"ok": False, "error": "scheduler_unavailable", "detail": err,
                     "task1": None, "task2": None}
-        # 案例模式：输入为电网原始数据（邻接矩阵 + 节点/链路特征）或请求实时模拟数据。
-        # 与既有"四约束驱动"路径隔离，仅当显式携带 grid_state / realtime_grid_state 时启用。
-        if isinstance(req, dict) and (req.get("grid_state") or req.get("realtime_grid_state")):
+        # 案例模式：输入为单条边（路由器→安全中心）的五维数据（采集/计算/通信时延+丢包+data_type），
+        # 或请求实时模拟一帧五维数据。与既有"四约束驱动"路径隔离，
+        # 仅当显式携带 link_state / realtime_link_state 时启用。
+        if isinstance(req, dict) and (req.get("link_state") or req.get("realtime_link_state")):
             try:
                 return mods["recommend_by_grid_state"](req)
             except Exception as e:  # noqa: BLE001

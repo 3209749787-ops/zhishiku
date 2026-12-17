@@ -431,6 +431,54 @@
   @media (max-width:1180px){
     main{grid-template-columns:1fr;grid-template-rows:minmax(0,1.3fr) minmax(0,1fr)}
   }
+
+  /* ===== 2026-12-10 界面瘦身：只保留「拓扑图 + 顶部标题 + 案例库面板」 =====
+     以下区块全部隐藏（仅 UI 层 display:none，底层逻辑保留，可随时恢复） */
+  #drawer,                 /* 操作面板 */
+  #phaseBar,               /* 阶段条：选图→初始化采集→知识库就绪→运行 */
+  .right,                  /* 右栏：KPI 仪表 + 时序时间轴 + 波动曲线 + 知识库画像 */
+  #reqInput,               /* 新情况输入（自定义需求） */
+  #bestBanner,             /* 最优方案 + 理由横幅 */
+  #recommendWrap,          /* 任务一 / 任务二推荐卡片 */
+  #weightsAuto,            /* 自适应权重提示条 */
+  #manualWeights,          /* 手动微调权重（覆盖自适应结果） */
+  #reqSummary,             /* 需求状态说明行 */
+  #rejectList,             /* 不可行候选过滤提示 */
+  #candList,               /* 候选列表（route × enc 打分） */
+  #matchedStrategy,        /* 历史匹配说明行 */
+  .decision,               /* 最终决策区（solver = placeholder 等） */
+  #tickBadge,              /* 左上角 tick / 刷新次数状态徽章 */
+  .topo-meta,              /* 拓扑下方元信息条 */
+  .legend                  /* 拓扑图例 */
+  { display:none !important; }
+  /* 隐藏右栏后，左栏拓扑图占满整行 */
+  main{grid-template-columns:1fr}
+
+  /* ===== 策略演示：公式排版（自包含，无需外部 LaTeX 库） ===== */
+  .gd-sec{margin-bottom:14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg,transparent)}
+  .gd-sec h4{margin:0 0 8px;font-size:13px;color:var(--blue)}
+  .gd-eq{font-family:"Cambria Math","Times New Roman",Georgia,serif;font-size:15px;line-height:1.9;margin:4px 0;color:var(--fg,inherit)}
+  .gd-eq .frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;margin:0 3px}
+  .gd-eq .frac .num{padding:0 4px;border-bottom:1px solid currentColor;line-height:1.15}
+  .gd-eq .frac .den{padding:0 4px;line-height:1.15}
+  /* 根号：√ 符号 + 覆盖被开方数的上横线（用 border-top 模拟），视觉上体现“开平方根覆盖整段” */
+  .gd-eq .radic{display:inline-flex;align-items:flex-start;vertical-align:middle;line-height:1.5}
+  .gd-eq .radic .sign{font-size:1.35em;line-height:1.05}
+  .gd-eq .radic .radicand{border-top:1.6px solid currentColor;padding:0 3px;margin-top:0.28em;line-height:1.25}
+  .gd-eq .op{color:var(--muted);margin:0 2px}
+  .gd-eq b{font-weight:600}
+  .gd-vars{margin:2px 0 2px 14px;font-size:11px;color:var(--muted);line-height:1.6}
+  .gd-vars code{background:var(--blue-bg);color:var(--blue);padding:0 4px;border-radius:3px;font-family:Consolas,monospace}
+  .gd-ex{margin:2px 0 8px 14px;padding:5px 8px;background:var(--green-bg);border-left:3px solid var(--green);border-radius:4px;font-size:11.5px;line-height:1.7}
+  .gd-ex .gd-ex-title{font-weight:600;color:var(--green);margin-bottom:2px}
+  .gd-row{display:flex;flex-wrap:wrap;gap:12px}
+  .gd-row .gd-col{flex:1 1 300px;min-width:260px}
+  .gd-note{font-size:11px;color:var(--hint);margin-top:4px}
+  /* 策略演示示意图 */
+  .gd-fig{margin-left:14px}
+  .gd-fig .gd-fig-box{margin:6px 0 4px;padding:8px;border:1px dashed var(--line);border-radius:6px;background:var(--bg,transparent)}
+  .gd-fig svg{display:block;width:100%;height:auto;max-width:340px}
+
 </style>
 </head>
 <body>
@@ -794,20 +842,20 @@
       </div>
     </div>
 
-    <!-- 电网原始数据案例库模式（synthetic）：八维邻接矩阵+状态矩阵 → 匹配 200 条历史案例 → 四维约束校验回退 → 五元组策略 -->
-    <div class="recommend" id="gridCaseWrap" style="margin:8px 0;border:1px solid var(--border);border-radius:8px;padding:8px">
+    <!-- 电网原始数据案例库模式（synthetic）：五维数据(单条边) → 同等级匹配 200 条历史案例 → 该边固定四维约束校验回退 → 五元组策略 -->
+    <div class="recommend" id="gridCaseWrap" style="margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:8px">
       <div class="rec-head" style="margin-bottom:6px">
         <span class="rec-title">电网原始数据案例库 · 五元组策略推荐</span>
-        <span class="rec-tag">八维数据 · 200 条 · 王博求解 · 四维约束回退</span>
+        <span class="rec-tag">五维数据 · 200 条 · 同等级匹配 · 该边固定约束</span>
       </div>
-      <div style="font-size:11.5px;color:var(--muted-foreground);margin-bottom:6px">
-        输入为模拟电网八维状态（邻接矩阵 + 节点四时延：计算/通信/载荷处理/命令响应 + 链路四特征：上行/下行/时延/丢包）。匹配最相似历史样本，其五元组策略须满足由实时数据推导的四维约束（总时延/误差率/安全等级/数据类型），不满足则回退下一条最优样本，直到通过。
+      <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">
+        输入为单条边（路由器 → 安全中心）的五维数据：采集时延 / 计算时延 / 通信时延 / 丢包率 / 数据重要等级(data_type)。历史样本按 data_type 严格分类，只在同等级样本中匹配最相似者；其五元组策略须满足该边固定四维约束（时延/误差/安全/类型），不满足则回退次优同等级样本，直到通过。
       </div>
       <div class="ri-grid" style="margin-bottom:6px">
         <div class="ri-field"><label>历史案例数 <b>n</b></label><input type="number" id="gcCaseN" value="200" min="10" step="10"></div>
         <div class="ri-field"><label>模拟种子 <b>seed</b></label><input type="number" id="gcSeed" value="20261209"></div>
         <div class="ri-field"><label>实时数据种子</label><input type="number" id="gcRtSeed" value="12345"></div>
-        <div class="ri-field"><label>节点数 <b>n_nodes</b></label><input type="number" id="gcNodes" value="50" min="3" max="300"></div>
+        <div class="ri-field"><label>边数 <b>n_edges</b></label><input type="number" id="gcNodes" value="8" min="2" max="32"></div>
       </div>
       <div class="ri-actions" style="margin-bottom:6px">
         <button class="btn" id="gcGenerate">生成实时数据并推荐策略</button>
@@ -821,16 +869,20 @@
       <div id="gcFinal" class="muted" style="font-size:11.5px;margin-top:6px;font-weight:600"></div>
       <div id="gcTrail" class="muted" style="font-size:11px;margin-top:3px;color:var(--orange)"></div>
 
-      <!-- 查看历史案例表格 + 策略产生流程（点击展开/折叠） -->
+      <!-- 查看历史案例表格 + 策略产生流程 + 策略演示（点击展开/折叠） -->
       <div class="ri-actions" style="margin-top:8px">
         <button class="btn ghost" id="gcToggleTable" style="font-size:11.5px;padding:2px 10px">查看历史案例表格</button>
         <button class="btn ghost" id="gcToggleFlow" style="font-size:11.5px;padding:2px 10px">查看策略产生流程</button>
+        <button class="btn ghost" id="gcToggleDemo" style="font-size:11.5px;padding:2px 10px">查看策略演示</button>
       </div>
       <div id="gcCaseTableWrap" style="display:none;margin-top:8px;max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:6px">
         <table class="kb-table" id="gcCaseTable" style="font-size:10.5px;width:100%;border-collapse:collapse"></table>
       </div>
       <div id="gcFlowWrap" style="display:none;margin-top:8px;font-size:11.5px;line-height:1.7">
         <div class="gc-flow" style="background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px"></div>
+      </div>
+      <div id="gcDemoWrap" style="display:none;margin-top:8px;font-size:11.5px;line-height:1.7">
+        <div class="gc-demo" style="background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px"></div>
       </div>
     </div>
 
@@ -1029,9 +1081,7 @@
   function pickBusiness(rng, layer, index, opts) {
     if (layer === 'cloud') return 'safety_center';
     if (layer === 'edge') {
-      const legacy = opts && opts.includeLegacyTypes;
-      // 前两个边节点固定为安全中心（边），对应 PPT 的「域 / 局」
-      if (!legacy && index < 2) return 'safety_center_edge';
+      // 边层节点统一为智能路由器（E0–E7 均为路由器）
       return 'router';
     }
     if (layer === 'terminal') {
@@ -1179,6 +1229,35 @@
 
     const topo = finalizeTopo(nodes, edges, seed, o, false);
     return topo;
+  }
+
+  // 星型拓扑：8 个端点 → 8 个路由器 → 1 个安全中心（每个端点只连自己的路由器，
+  // 每个路由器只连安全中心）。对齐 2026-12-10 新方案「单条边（路由器→安全中心）」口径。
+  function buildStar(seed) {
+    const o = Object.assign({}, DEFAULT_TOPO_OPTS, {});
+    const rng = mulberry32(deriveSeed(seed, o));
+    const nodes = []; const edges = [];
+    // 安全中心（云，居中）
+    nodes.push({ id: 'C0', layer: 'cloud', type: 'cloud', index: 0, business: 'safety_center' });
+    // 8 个路由器（边层）
+    for (let i = 0; i < 8; i++) {
+      nodes.push({ id: 'E' + i, layer: 'edge', type: 'edge', index: i, business: pickBusiness(rng, 'edge', i, o) });
+    }
+    // 8 个端点（终端层），每个端点只连自己的路由器
+    for (let j = 0; j < 8; j++) {
+      nodes.push({ id: 'T' + j, layer: 'terminal', type: 'terminal', index: j, business: pickBusiness(rng, 'terminal', j, o) });
+    }
+    const addEdge = (u, v, type) => {
+      if (u === v) return;
+      const k = [u, v].sort().join('|');
+      if (edges.some(e => [e.u, e.v].sort().join('|') === k)) return;
+      edges.push({ u, v, type });
+    };
+    // 每个路由器 → 安全中心（8 条上联边）
+    for (let i = 0; i < 8; i++) addEdge('C0', 'E' + i, 'wire');
+    // 每个端点 → 自己的路由器（8 条接入边）
+    for (let j = 0; j < 8; j++) addEdge('E' + j, 'T' + j, 'terminal');
+    return finalizeTopo(nodes, edges, seed, o, false);
   }
 
   function buildRogue(seed, n, opts) {
@@ -1432,7 +1511,7 @@
   const api = {
     mulberry32, toSeed, deriveSeed, gauss, poisson, Stats, statsOf,
     layerCounts, bfsConnected, sampleDegreeConstrainedGraph, repairConnected, addRedundancy,
-    buildLayered, buildRogue, finalizeTopo,
+    buildLayered, buildStar, buildRogue, finalizeTopo,
     BUSINESS, TERMINAL_BUSINESS, TERMINAL_BUSINESS_LEGACY, LEGACY_BUSINESS,
     LAYER_NAME, LINK_BASE, DEFAULT_TOPO_OPTS,
     REQUIREMENT_76, BASELINE, ENC_PROFILES, PLAIN_PROFILE, PATHS, ROUTE_TRANS, COMBO_ERROR,
@@ -1686,7 +1765,8 @@
   function rebuildTopology(n, seed, rogue) {
     const opts = currentTopoOpts();
     S.topoOpts = opts;
-    const topo = rogue ? KB.buildRogue(seed, n, opts) : KB.buildLayered(n, seed, opts);
+    // 星型拓扑：8 端点 → 8 路由器 → 1 安全中心（对齐新方案「单条边」口径）
+    const topo = KB.buildStar(seed);
     S.topo = topo;
     S.nodes = topo.nodes; S.edges = topo.edges; S.adj = topo.adjacency;
     S.edgeIndex = {}; S.edgeStats = {}; S.nodeStats = {}; S.edgeFlow = {};
@@ -1748,6 +1828,35 @@
     const W = 1000, H = 640;
     const layers = { internet: [], cloud: [], edge: [], terminal: [] };
     topo.nodes.forEach(nd => layers[nd.layer].push(nd));
+
+    // 星型拓扑（1 安全中心 + N 路由器 + N 端点）采用确定性竖直三层树布局：
+    // 中心在上、路由器水平一排、端点水平一排，且第 j 个端点竖直对齐第 j 个路由器，
+    // 每台设备只连自己的路由器，保证连线完全不交叉。
+    const isStar = layers.cloud.length === 1 && layers.internet.length === 0
+      && layers.edge.length === layers.terminal.length && layers.edge.length > 0;
+
+    if (isStar) {
+      const N = layers.edge.length;
+      const cx = W / 2;
+      // 安全中心：顶部居中
+      pos[layers.cloud[0].id] = { x: cx, y: 64 };
+      // 路由器水平一排
+      const margin = 70;
+      const span = W - margin * 2;
+      const step = span / Math.max(1, N - 1);
+      layers.edge.forEach((nd, i) => {
+        const x = N > 1 ? margin + i * step : cx;
+        pos[nd.id] = { x, y: 300 };
+      });
+      // 端点水平一排，竖直对齐各自的第 i 个路由器
+      layers.terminal.forEach((nd, i) => {
+        const x = N > 1 ? margin + i * step : cx;
+        pos[nd.id] = { x, y: 528 };
+      });
+      S.pos = pos;
+      return;
+    }
+
     // 互联网：最顶部居中（电网结构的最上层入口）
     layers.internet.forEach((nd, i) => {
       pos[nd.id] = { x: W / 2, y: 32 + i * 26 };
@@ -4189,10 +4298,12 @@
     if (els.recRefresh) els.recRefresh.addEventListener('click', fetchRecommend);
     // —— 案例库：历史案例表格 + 策略产生流程的缓存与渲染 ——
     let GC_LIB = [];          // 200 条案例精简清单（case_library_summary）
-    let GC_DERIVED = null;    // 当前实时数据推导的四维约束
+    let GC_EDGE = null;       // 该边固定四维约束（edge_constraint）
     let GC_CASE = null;       // 匹配到的案例 id
     let GC_SIM = null;        // 相似度匹配方法元信息（多距离熵权融合）
     let GC_FINAL = null;      // 最终融合决策（两路一致/不一致熵权选优）
+    let GC_QUERY = null;      // 实时五维数据摘要（q 向量来源，task1.query）
+    let GC_METHOD = null;     // { kb: 知识库五元组指标, wang: 综合调度五元组指标 }
     function renderGcCaseTable() {
       const wrap = $('#gcCaseTableWrap');
       const tbl = $('#gcCaseTable');
@@ -4201,9 +4312,8 @@
         tbl.innerHTML = '<tr><td style="padding:6px;color:var(--muted)">暂无案例数据，请先点「生成实时数据并推荐策略」。</td></tr>';
         return;
       }
-      const hdr = ['案例ID', '节点', '链路', '类型', '总时延上限(s)', '误差率上限', '安全',
-        '节点四时延(ms) 计算/通信/载荷/命令', '链路四特征 上行/下行/时延/丢包',
-        '加密', '检测', '恢复', 'DoS', '路由', '目标值', '状态'];
+      const hdr = ['案例ID', '边', '等级', '采集时延(ms)', '计算时延(ms)', '通信时延(ms)', '丢包率',
+        '总时延上限(s)', '误差率上限', '安全', '加密', '检测', '恢复', 'DoS', '路由'];
       const esc = function (x) { return String(x == null ? '-' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
       const fmt2 = function (v, d) { return v != null ? Number(v).toFixed(d) : '-'; };
       let rows = '<thead><tr>' + hdr.map(function (h) {
@@ -4211,28 +4321,22 @@
       }).join('') + '</tr></thead><tbody>';
       GC_LIB.forEach(function (c) {
         const hit = (c.case_id === GC_CASE);
-        const g8 = c.grid_8d || {};
-        const node4 = [g8.node_calc_ms, g8.node_comm_ms, g8.node_payload_ms, g8.node_cmd_ms]
-          .map(function (v) { return fmt2(v, 3); }).join(' / ');
-        const link4 = [g8.link_up_kbps, g8.link_down_kbps, g8.link_delay_ms, g8.link_loss]
-          .map(function (v, i) { return fmt2(v, i === 3 ? 5 : 2); }).join(' / ');
         rows += '<tr style="' + (hit ? 'background:var(--green-bg);' : '') + 'border-bottom:1px solid var(--line)">'
           + '<td style="padding:3px 6px;white-space:nowrap">' + (hit ? '▶ ' : '') + esc(c.case_id) + '</td>'
-          + '<td style="padding:3px 6px">' + esc(c.n_nodes) + '</td>'
-          + '<td style="padding:3px 6px">' + esc(c.n_edges) + '</td>'
+          + '<td style="padding:3px 6px">' + esc(c.edge_id) + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.data_type) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.collect_delay_ms, 3) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.calc_delay_ms, 3) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.comm_delay_ms, 3) + '</td>'
+          + '<td style="padding:3px 6px">' + fmt2(c.loss_rate, 5) + '</td>'
           + '<td style="padding:3px 6px">' + fmt2(c.max_delay_s, 4) + '</td>'
           + '<td style="padding:3px 6px">' + fmt2(c.max_error_rate, 5) + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.min_security_level) + '</td>'
-          + '<td style="padding:3px 6px;white-space:nowrap;color:var(--muted)">' + node4 + '</td>'
-          + '<td style="padding:3px 6px;white-space:nowrap;color:var(--muted)">' + link4 + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.encryption) + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.anomaly_detection) + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.anomaly_recovery) + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.dos_detection) + '</td>'
           + '<td style="padding:3px 6px">' + esc(c.routing) + '</td>'
-          + '<td style="padding:3px 6px">' + fmt2(c.objective_value, 3) + '</td>'
-          + '<td style="padding:3px 6px">' + esc(c.strategy_status) + '</td>'
           + '</tr>';
       });
       rows += '</tbody>';
@@ -4242,117 +4346,145 @@
       const wrap = $('#gcFlowWrap');
       const box = wrap ? wrap.querySelector('.gc-flow') : null;
       if (!box) return;
-      const dc = GC_DERIVED;
+      const ec = GC_EDGE;
       const fmt = function (v, d) { return v != null ? Number(v).toFixed(d) : '-'; };
       const sim = GC_SIM;
       const dw = sim && sim.distance_weights ? sim.distance_weights : null;
       const dwTxt = dw
         ? '余弦 ' + fmt(dw.cosine, 4) + ' / 欧式 ' + fmt(dw.euclidean, 4) + ' / 曼哈顿 ' + fmt(dw.manhattan, 4)
         : '（未计算）';
-      const drv = (dc && dc.derivation) ? dc.derivation : null;
+      const dtGroup = sim && sim.data_type_group != null ? sim.data_type_group : '-';
 
-      // —— 步骤③「为什么这样推导四维约束」的可折叠解释（用真实中间量）——
-      const explainDerive = drv
-        ? '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">为什么这样推导？点击查看每一步的算法与依据</summary>'
-          + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
-          + '<b>① data_type（数据类型/场景档）</b>：取全网所有链路的<b>最坏传输时延</b>，分四档映射场景（&lt;3ms→1 毫秒级实时 / &lt;6ms→2 / &lt;9ms→3 / ≥9ms→4）。<br>'
-          + '<span style="color:var(--hint)">本帧 worst_delay_ms=' + fmt(drv.worst_delay_ms, 3) + 'ms → data_type=' + (dc ? dc.data_type : '-') + '。</span>'
-          + '<br><b>依据</b>：最坏链路时延决定业务对传输实时性的苛刻程度，是区分"控制类/保护类/监测类"数据的自然依据。'
-          + '<br><br><b>② max_delay_s（总时延上限）</b>：<br>'
-          + 'total_ms = 节点四时延最坏值(worst_node_ms) + 链路最坏时延(worst_delay_ms)；<br>'
-          + 'max_delay_s = clamp(total_ms/1000 + 0.5s 调度余量 + 随机抖动, 下限 0.5s, 上限 1.5s)。<br>'
-          + '<span style="color:var(--hint)">本帧 worst_node_ms=' + fmt(drv.worst_node_ms, 3) + 'ms + worst_delay_ms=' + fmt(drv.worst_delay_ms, 3) + 'ms → total_ms=' + fmt(drv.total_ms, 3) + 'ms → max_delay_s=' + fmt(dc && dc.max_delay_s, 4) + 's。</span>'
-          + '<br><b>依据</b>：节点处理时延 + 链路传输时延是端到端总时延的两大来源；"+0.5s"给调度算法留出可解余量（王博最优解约 0.2~0.3s），下限 0.5s/上限 1.5s 保证四档场景都有可行解且保留真实差异。'
-          + '<br><br><b>③ max_error_rate（误差率上限）</b>：<br>'
-          + '链路丢包率 worst_loss 量级是 1e-3，不能直接当算法联合误差率；需映射到王博 E_RATE 可解区间（最小约 0.0459）。<br>'
-          + 'max_error_rate = clamp(0.05 + worst_loss×8.0 + 随机抖动, 下限 0.05, 上限 0.2)。<br>'
-          + '<span style="color:var(--hint)">本帧 worst_loss=' + fmt(drv.worst_loss, 6) + ' → max_error_rate=' + fmt(dc && dc.max_error_rate, 5) + '。</span>'
-          + '<br><b>依据</b>：丢包率反映链路不可靠程度，越丢包误差率上限越松（真实语义）；"×8.0"把 1e-3 量级抬到 5e-2 量级进入算法可解域，下限 0.05 保证有解。'
-          + '<br><br><b>④ min_security_level（安全等级下限，越小越安全）</b>：<br>'
-          + 'risk = worst_loss×10.0 + worst_delay_ms/30.0（丢包 + 时延两类风险综合）；<br>'
-          + 'risk≥0.5→等级1（最严）/ ≥0.25→等级2 / 否则→等级3（最松）。<br>'
-          + '<span style="color:var(--hint)">本帧 risk=' + fmt(drv.risk, 4) + ' → min_security_level=' + (dc ? dc.min_security_level : '-') + '。</span>'
-          + '<br><b>依据</b>：丢包率高、时延大 → 链路更脆弱 → 需要更强安全防护（等级越小越安全）；用线性加权把两类风险合并成一个可分档的风险值。'
-          + '</div></details>'
-        : '';
-
-      // —— 步骤②「三种距离 + 熵权法」的可折叠解释（用真实权重 + 公式）——
-      const aw = sim ? (sim.structure_weight != null ? Number(sim.structure_weight) : 0.5) : 0.5;
-      const fw = 1 - aw;
+      // —— 步骤②「三种距离 + 熵权法」的可折叠解释（五维特征）——
       const explainEntropySim =
         '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">三种距离怎么算？熵权权重怎么得出？点击查看完整过程</summary>'
         + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
-        + '<b>① 八维特征向量怎么提取</b>：把每条案例的电网状态压缩成一个 8 维向量 v = [节点计算时延均值, 节点通信时延均值, 节点载荷时延均值, 节点命令时延均值, 链路上行均值, 链路下行均值, 链路时延均值, 链路丢包均值]（节点四时延 + 链路四特征，各取全网均值）。<br>'
-        + '<br><b>② 三种距离下的归一化相似度</b>（实时向量 q 与每条历史案例向量 c，结果都 ∈[0,1]，越大越相似）：<br>'
+        + '<b>① 四维数值特征向量怎么提取</b>：每条样本的五维数据里，data_type 用于「严格分组」，剩下 4 个数值维度组成特征向量 v = [采集时延, 计算时延, 通信时延, 丢包率]（单位各为 ms / ms / ms / 比例）。<br>'
+        + '<br><b>② 三种距离下的归一化相似度</b>（实时向量 q 与每条同等级历史样本向量 c，结果都 ∈[0,1]，越大越相似）：<br>'
         + '<b>余弦</b>：cos_sim = (q·c) / (‖q‖·‖c‖)，再 (cos_sim + 1)/2 映射到 [0,1]（衡量"方向"是否一致，与幅度无关）；<br>'
         + '<b>欧式</b>：euc_sim = 1 / (1 + ‖q−c‖₂)，‖·‖₂ 是各分量差的平方和开根（衡量"直线距离"远近）；<br>'
         + '<b>曼哈顿</b>：man_sim = 1 / (1 + ‖q−c‖₁)，‖·‖₁ 是各分量差的绝对值之和（衡量"网格距离"远近）。<br>'
         + '<span style="color:var(--hint)">三种度量各看一个侧面：余弦看方向、欧式看直线、曼哈顿看分块差异，互相补充。</span><br>'
-        + '<br><b>③ 熵权法怎么在 200 条上求权重</b>：<br>'
-        + '对每一种相似度（余弦/欧式/曼哈顿），把实时数据相对 200 条历史案例算出的 200 个相似度值排成一列（即 200×3 的相似度矩阵）；<br>'
-        + '对每列：先归一化 pᵢ = 值ᵢ / Σ值，再算信息熵 e = −Σ pᵢ·ln(pᵢ) / ln(200)；差异系数 d = 1 − e；该列权重 w = d / Σd（三种距离的 d 求和归一）。<br>'
-        + '<b>含义</b>：某一种相似度若在 200 条案例上几乎都差不多（分布均匀、熵 e 大、区分度低），差异系数 d 就小 → 权重被压低；若它能把不同案例明显区分开（熵小），权重就大。<br>'
-        + '<span style="color:var(--hint)">本次三种距离的熵权权重：' + dwTxt + '。例如余弦权重≈0，正是因为八维向量方向差异不大、余弦在 200 条上区分度低、熵大，被自动降权。</span><br>'
-        + '<br><b>④ 最终综合相似度</b>：<br>'
-        + '综合相似度 = α·邻接矩阵Jaccard + (1−α)·(w₁·余弦 + w₂·欧式 + w₃·曼哈顿)，其中 α=' + aw + '（结构相似）、1−α=' + fw + '（特征相似）。邻接矩阵 Jaccard 衡量拓扑结构是否一致，与八维特征各占一半权重。<br>'
-        + '<span style="color:var(--hint)">于是每条历史案例得到一个综合相似度，按降序排序，最相似的那条即候选匹配样本。</span>'
-        + '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--hint)">邻接矩阵 Jaccard 是什么？怎么来、怎么用进式子？</summary>'
-        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
-        + '<b>① 邻接矩阵是什么</b>：电网拓扑的数学表示。一个 n×n 的 0/1 矩阵，第 i 行第 j 列 = 1 表示"节点 i 与节点 j 之间有链路相连"，= 0 表示"无直接连接"。它完整刻画了"谁连谁"的拓扑结构，与节点/链路上的数值（时延、丢包等）无关。<br>'
-        + '<br><b>② Jaccard 相似度怎么来（结构相似度的计算）</b>：把实时电网的邻接矩阵 A 与某条历史案例的邻接矩阵 B 逐位对齐，统计：<br>'
-        + '· 相同位 same —— 两个矩阵同一位置都是 1、或都是 0 的格子数；<br>'
-        + '· 不同位 diff —— 一个为 1 另一个为 0 的格子数；<br>'
-        + '结构相似度 = same / (same + diff)，即"位置一致的比例"，∈[0,1]，越接近 1 拓扑越像。两个矩阵规模不等（节点数不同）时直接记 0。<br>'
-        + '<span style="color:var(--hint)">说明：代码里虽命名 Jaccard，实际实现是"按位一致比例"（把"同为 0"也算一致），严格说叫简单匹配系数；标准 Jaccard 只数"两边都是 1 的边"（|A∩B|/|A∪B|）。因邻接矩阵 0/1 对称（有边/无边），两者语义接近，但当前用的是前者。</span><br>'
-        + '<br><b>③ 怎么用进式子</b>：结构相似度算出后，作为综合相似度的"结构项"，与八维特征融合项各乘权重再相加：<br>'
-        + '综合相似度 = α × (邻接矩阵结构相似度) + (1−α) × (w₁·余弦 + w₂·欧式 + w₃·曼哈顿)，α=0.5。<br>'
-        + '<span style="color:var(--hint)">含义：α 控制"拓扑像不像"占多大分量，1−α 控制"节点/链路数值像不像"占多大分量。取 0.5 表示两者同等重要——既要求连出来的结构一样，也要求上面的运行数据一样。</span>'
+        + '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--blue)">q、c 是怎么来的？向量里装了什么？三种距离到底怎么逐分量算、为什么这么算？点击看详解</summary>'
+        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line)">'
+        + '<b>① q 和 c 是什么、怎么来的？</b><br>'
+        + 'q 与 c 都是「特征向量 v」的具体实例，v 只是一个统称（凡是一条边/一个样本的五维数据抽出的数值向量，都叫特征向量）。<br>'
+        + '· <b>q（查询向量）</b>：本次「生成实时数据」时现场采集的那一帧、那一条边（路由器→安全中心）的五维数据，抽出数值维度后得到的向量。<br>'
+        + '· <b>c（候选向量）</b>：案例库里 <b>每一条</b>与 q 同 data_type（同重要等级）的历史样本，抽出同样 4 个数值维度后得到的向量。<br>'
+        + '所以 q 只有 1 个，c 有一批（同等级样本有多少条就有多少个 c）；匹配就是「拿唯一的 q，去和每一个 c 比谁更像」。<br>'
+        + '<br><b>② 向量里具体装了哪几个数？</b><br>'
+        + 'v = q = c 的构成完全一致，都是 <b>4 维数值向量</b>：<br>'
+        + '<code>v = [采集时延, 计算时延, 通信时延, 丢包率]</code>（单位：ms / ms / ms / 比例），即 v 的第 1、2、3 个分量是三个 ms 级时延，第 4 个分量是丢包率。<br>'
+        + '<b>注意</b>：data_type（数据重要等级）<b>不进向量</b>，它只负责「先按等级把样本分成若干组、只在同组内匹配」，防止 1 级重要数据去和 4 级普通数据比。所以向量里只有那 4 个「数值可比较」的维度。<br>'
+        + '<br><b>③ 结果是 0/1，还是 0 到 1 之间？</b><br>'
+        + '三种相似度的结果都是 <b>[0,1] 之间的连续小数</b>（不是非黑即白的 0 或 1），越接近 1 表示越相似：<br>'
+        + '· 余弦：原始 cos ∈ [−1,1]，经 (cos+1)/2 线性压缩到 [0,1]；<br>'
+        + '· 欧式：1/(1+d)，d≥0，所以结果在 (0,1] 区间；<br>'
+        + '· 曼哈顿：同样 1/(1+d)，也在 (0,1] 区间。<br>'
+        + '<br><b>④ 三种距离逐分量怎么算（含一个具体例子）？</b><br>'
+        + '设 q = [a₁,a₂,a₃,a₄]，某个 c = [b₁,b₂,b₃,b₄]（4 个分量一一对应）：<br>'
+        + '· <b>余弦</b>：分子是点积 q·c = a₁b₁+a₂b₂+a₃b₃+a₄b₄；分母是两向量长度之积 ‖q‖·‖c‖，其中 ‖q‖=√(a₁²+a₂²+a₃²+a₄²)；cos = 点积/(‖q‖·‖c‖)，再 (cos+1)/2 到 [0,1]。它只看两个向量的<b>夹角</b>（方向），不看每个分量绝对值大小。<br>'
+        + '· <b>欧式</b>：先逐分量相减再平方求和开根，d = √[(a₁−b₁)²+(a₂−b₂)²+(a₃−b₃)²+(a₄−b₄)²]，然后 sim = 1/(1+d)。d 就是空间里两点的<b>直线距离</b>。<br>'
+        + '· <b>曼哈顿</b>：逐分量相减取绝对值再相加，d = |a₁−b₁|+|a₂−b₂|+|a₃−b₃|+|a₄−b₄|，然后 sim = 1/(1+d)。d 相当于只能沿坐标轴横竖走、不能斜穿的<b>网格距离</b>。<br>'
+        + '<br><b>⑤ 为什么「这样算」就能衡量到对应指标？</b><br>'
+        + '核心思想：把「两条边像不像」转化为「两个 4 维点在空间里离得近不近」。<br>'
+        + '· <b>余弦衡量方向一致性</b>：cos 只看夹角不看长度。若 q 和 c 的四个分量「同比例放大/缩小」（比如整条链路时延整体偏高一点），方向一致、cos 仍接近 1，说明它们「运行形态」一致——这能抓住「整体趋势相同但绝对量级略不同」的相似，不被绝对数值大小干扰。<br>'
+        + '· <b>欧式衡量直线远近</b>：直接算两点的真实距离，对「每个分量的绝对偏差」都很敏感，任何一个时延差很多都会让 d 变大、sim 变小，适合抓「数值整体有多接近」。<br>'
+        + '· <b>曼哈顿衡量分块差异</b>：把每个分量的偏差直接累加、不平方，因此对大偏差的惩罚比欧式更「温和」（平方会放大离群项，绝对值不会），能反映「各维度偏差的简单加总」。<br>'
+        + '· <b>为什么都映射成「越大越相似」且到 [0,1]</b>：三种原始量（夹角余弦、直线距离、网格距离）范围与方向各异，统一压到 [0,1] 且方向一致（越大越像），才能放进同一个「综合相似度 = w₁·余弦+w₂·欧式+w₃·曼哈顿」里加权求和，否则无法相加比较。<br>'
+        + '· <b>三种为何互补</b>：余弦抓「形态/趋势」，欧式抓「绝对数值接近」，曼哈顿抓「分块偏差加总」，各抓一个侧面，熵权法再按「谁在当前这批样本里区分度更高」自动定权重，综合起来比单用一种距离更稳。'
         + '</div></details>'
+        + '<br><b>③ 熵权法怎么在同等级样本上求权重</b>：<br>'
+        + '对每一种相似度（余弦/欧式/曼哈顿），把实时数据相对当前 data_type 同等级历史样本算出的相似度值排成一列（即 同等级样本数×3 的相似度矩阵）；<br>'
+        + '对每列：先归一化 pᵢ = 值ᵢ / Σ值，再算信息熵 e = −Σ pᵢ·ln(pᵢ) / ln(样本数)；差异系数 d = 1 − e；该列权重 w = d / Σd（三种距离的 d 求和归一）。<br>'
+        + '<b>含义</b>：某一种相似度若在同等级样本上几乎都差不多（分布均匀、熵 e 大、区分度低），差异系数 d 就小 → 权重被压低；若它能把不同样本明显区分开（熵小），权重就大。<br>'
+        + '<span style="color:var(--hint)">本次三种距离的熵权权重：' + dwTxt + '（区分度低的距离被自动降权）。</span><br>'
+        + '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--blue)">每列到底怎么一步步算？pᵢ、e、d、w 每个符号指什么？为什么这么算就能「区分度高的权重大」？点击看详解</summary>'
+        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line)">'
+        + '<b>① 先看「矩阵」长什么样</b><br>'
+        + '假设当前 data_type 同等级的历史样本有 N 条，对每一种距离（余弦/欧式/曼哈顿），拿实时向量 q 分别和这 N 条样本的 c₁…c_N 各算一个相似度，就得到一张 <b>N 行 × 3 列</b> 的矩阵：<br>'
+        + '<code>第 i 行 = [余弦相似度_i, 欧式相似度_i, 曼哈顿相似度_i]</code>（i=1…N，对应第 i 条同等级样本）。<br>'
+        + '三列分别是三种距离，每一列有 N 个数（每个数都 ∈[0,1]，越大越相似）。熵权法就是对<b>每一列单独</b>做下面 4 步，算出这一列（这一种距离）的权重 w。<br>'
+        + '<br><b>② 第 1 步 归一化：pᵢ = 值ᵢ / Σ值</b><br>'
+        + '· <b>值ᵢ</b>：这一列里第 i 个相似度数值（第 i 条样本在该距离下的相似度）。<br>'
+        + '· <b>Σ值</b>：这一列 N 个「值ᵢ」全部加起来的总和（Σ 是求和号）。<br>'
+        + '· <b>pᵢ</b>：第 i 个值占整列总和的「占比」，是 0~1 的小数，且整列所有 pᵢ 加起来正好 =1。<br>'
+        + '<b>为什么除以总和</b>：让这一列 N 个数变成一份「概率分布」（总和为 1），后面才能套信息熵公式（信息熵的定义就是针对概率分布而言的）。<br>'
+        + '<br><b>③ 第 2 步 信息熵：e = −Σ pᵢ·ln(pᵢ) / ln(N)</b><br>'
+        + '· <b>pᵢ·ln(pᵢ)</b>：每个 pᵢ 先取自然对数再相乘（pᵢ=0 时该项按 0 处理，因为 0·ln0 极限为 0）。<br>'
+        + '· <b>Σ pᵢ·ln(pᵢ)</b>：把 N 个 pᵢ·ln(pᵢ) 加起来，得到的是一个负数（因为 pᵢ∈(0,1) 时 ln(pᵢ)&lt;0）。<br>'
+        + '· <b>前面的负号 −</b>：把这个负的求和翻正，让熵 e 是正数。<br>'
+        + '· <b>ln(N)</b>：除以 ln(样本数)，是为了把熵「归一」到 [0,1] 区间（当 N 个 pᵢ 完全均匀时 e 正好=1，这是理论上限）。<br>'
+        + '· <b>e</b>：这一列的「信息熵」，衡量这一列 N 个相似度的<b>混乱/均匀程度</b>，e 越大越均匀、越小越有区分。<br>'
+        + '<b>为什么这样算就是「均匀程度」</b>：信息熵的本义是「随机变量的不确定度」。若 N 个 pᵢ 都差不多（都≈1/N，即这一距离下所有样本相似度都一个样），这个分布最「散」、最不确定，熵最大（=1）；若集中在某几个样本（这一距离能把样本明显分个高下），分布最「集中」、最确定，熵就小。所以 e 天然就是「区分度」的反向度量。<br>'
+        + '<br><b>④ 第 3 步 差异系数：d = 1 − e</b><br>'
+        + '· <b>d</b>：把熵「反过来」，熵越小 → d 越大，代表这一列「越能区分样本」（差异性越大）。<br>'
+        + '<b>为什么用 1−e</b>：因为 e 越大反而越没区分度，跟「重要程度」方向相反；用 1−e 把它翻转，让「越能区分 → 数值越大」，方向就和「权重应该大」一致了。<br>'
+        + '<br><b>⑤ 第 4 步 列权重：w = d / Σd</b><br>'
+        + '· <b>Σd</b>：三种距离（余弦/欧式/曼哈顿）各自的 d 加起来的和（就 3 个 d 求和）。<br>'
+        + '· <b>w</b>：这一列最终权重 = 自己的 d ÷ 三列 d 之和，所以三个 w 加起来正好 =1，是一个归一化权重。<br>'
+        + '<b>为什么除以 Σd</b>：让三个权重落在 [0,1] 且总和为 1，方便后面「综合相似度 = w₁·余弦+w₂·欧式+w₃·曼哈顿」直接加权相加，保证综合相似度仍是一个可比的 [0,1] 量。<br>'
+        + '<br><b>⑥ 串起来：为什么「区分度高 → 权重大」</b><br>'
+        + '完整因果链是：<br>'
+        + '这一距离在同等级样本上<b>区分度低</b>（大家相似度都差不多）→ pᵢ 分布均匀 → 熵 e 大 → d=1−e 小 → w=d/Σd 小 → 这一距离被降权；<br>'
+        + '反之，若这一距离能把不同样本<b>明显拉开差距</b>（有的样本相似度高、有的低）→ pᵢ 分布集中 → 熵 e 小 → d 大 → w 大 → 这一距离主导最终打分。<br>'
+        + '<b>直觉</b>：一个「对谁都给差不多分数」的指标，对挑选最相似样本没有帮助，就该少听它的；一个「能一针见血区分谁更像」的指标，才值得多信它。熵权法就是让数据自己决定「该多信谁」，不用人拍脑袋定权重。'
+        + '</div></details>'
+        + '<br><b>④ 最终综合相似度</b>：<br>'
+        + '综合相似度 = w₁·余弦 + w₂·欧式 + w₃·曼哈顿（同 data_type 组内，无需再混入结构项）。<br>'
+        + '<span style="color:var(--hint)">于是每条同等级历史样本得到一个综合相似度，按降序排序，最相似的那条即候选匹配样本。</span>'
         + '</div></details>';
 
-      // —— 步骤⑥「熵权法打分」的可折叠解释 ——
+      // —— 步骤③「该边固定四维约束」的解释 ——
+      const explainEdge =
+        '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">该边固定四维约束是什么？怎么来的？</summary>'
+        + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
+        + '<b>① 约束来源</b>：每条「路由器 → 安全中心」链路在部署时即确定一个固定的四维约束（时延上限 / 误差率上限 / 安全等级 / 数据类型），代表该条边承载业务的差异化需求，参考「副本输入数据.xlsx」的约束量级由 seed 确定性生成，<b>预先固定、不随实时采集数据推导</b>。<br>'
+        + '<b>② 数据重要等级 data_type</b>：1~4 级，越小越重要、约束越严（时延上限更小、误差率上限更小、安全等级更低）。8 条边按 data_type 1~4 轮转分配，每级各 2 条边。<br>'
+        + '<b>③ 作用</b>：该边约束同时用于两处——(a) 校验知识库匹配出的历史样本五元组是否满足；(b) 喂给王博 multi_object 求解综合调度五元组。'
+        + (ec ? '<br><span style="color:var(--hint)">本边 ' + (ec.edge_name || ec.edge_id) + '：总时延≤' + fmt(ec.max_delay_s, 4) + 's，误差率≤' + fmt(ec.max_error_rate, 5) + '，安全≤' + ec.min_security_level + '，data_type=' + ec.data_type + '。</span>' : '')
+        + '</div></details>';
+
+      // —— 步骤⑥「时延/误差」两维熵权打分（剔除安全等级）——
       const explainEntropy =
-        '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">「时延/误差/安全」熵权法打分是怎么做的？点击查看具体做法与原因</summary>'
+        '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">「时延/误差率」两维熵权打分是怎么做的？点击查看具体做法与原因</summary>'
         + '<div style="margin-top:3px;padding-left:8px;border-left:2px solid var(--line);color:var(--muted)">'
         + '<b>做法（三步）：</b><br>'
-        + '<b>第 1 步·定指标</b>：取三个"越小越优"的可比指标——总时延 total_delay_s、误差率 error_rate、安全等级 security_level，知识库五元组与王博五元组各记一列。<br>'
-        + '<b>第 2 步·熵权定权重</b>：把两方案 × 三指标排成矩阵，先"越小越优→取负正向化"，再按列归一化；对每列算信息熵 e = −Σ p·ln(p)/ln(n)，差异系数 d=1−e；权重 wᵢ = dᵢ/Σd。熵越小（两方案在该指标上差距越明显、区分度越高）→ 权重越大。<br>'
+        + '<b>第 1 步·定指标</b>：取两个"越小越优"的确切指标——总时延 total_delay_s、误差率 error_rate，知识库五元组与综合调度五元组各记一列。<b>安全等级已剔除</b>（概念较虚、难以量化比较）。<br>'
+        + '<b>第 2 步·熵权定权重</b>：把两方案 × 两指标排成矩阵，先"越小越优→取负正向化"，再按列归一化；对每列算信息熵 e = −Σ p·ln(p)/ln(n)，差异系数 d=1−e；权重 wᵢ = dᵢ/Σd。熵越小（两方案在该指标上差距越明显）→ 权重越大。<br>'
         + '<b>第 3 步·加权效用打分</b>：每个指标在[两方案最小值, 最大值]区间内做 min-max 归一化（越小→越接近 0），加权求和得到两方案的效用分 utility；<b>效用分低者胜</b>（越小越优）。<br>'
-        + '<span style="color:var(--hint)">min-max 归一化怎么算：对某一指标，设两方案取值为 a、b，令 lo=min(a,b)、hi=max(a,b)，则各自归一化值 = (取值 − lo) / (hi − lo)。于是较小者 = 0、较大者 = 1；两者相等时（hi−lo=0）都记 0（该指标不区分胜负）。例：总时延知识库 0.25s、王博 0.22s → lo=0.22、hi=0.25 → 知识库=(0.25−0.22)/0.03=1、王博=(0.22−0.22)/0.03=0。最后每个指标把其归一化值乘上第 2 步求得的熵权权重 wᵢ 再相加，得到该方案的效用分 utility=Σ wᵢ·归一化值，效用分越小的方案越优。</span><br>'
+        + '<span style="color:var(--hint)">min-max 归一化：设两方案取值为 a、b，lo=min(a,b)、hi=max(a,b)，归一化值 = (取值−lo)/(hi−lo)，较小者=0、较大者=1；相等时都记 0。utility = Σ wᵢ·归一化值。</span><br>'
         + '<b>置信度</b>：按两方案在<b>原始指标值</b>上的最大相对差距分三档——差距&gt;5%→高差距(可信)、1%~5%→中差距、≤1%→低差距(接近打平)。'
         + '<br><br><b>为什么这样做：</b><br>'
-        + '① 熵权法不靠人拍权重，而是"让数据自己说话"——哪一维两方案差距越大，就越该由它主导胜负，客观、可复现、可写入论文的方法论；<br>'
-        + '② 三个指标量纲不同（秒 / 比例 / 等级），直接相加不公平，必须归一化到同一尺度再加权；<br>'
-        + '③ 用"效用分低者胜"而非"谁指标赢得多"，是把多目标折中成一个可排序的标量，与王博求解器"目标函数取 min"的口径一致。'
+        + '① 熵权法不靠人拍权重，"让数据自己说话"，客观、可复现、可写进论文；<br>'
+        + '② 两个指标量纲不同（秒 / 比例），必须归一化到同一尺度再加权才公平；<br>'
+        + '③ "效用分低者胜"把多目标折中成一个可排序标量，与王博求解器"目标函数取 min"口径一致；<br>'
+        + '④ 剔除安全等级：安全等级难以精确量化、比较意义弱，保留时延与误差率两个确切指标，结论更硬。'
         + '</div></details>';
 
       const steps = [
-        ['① 输入：一帧电网原始数据（八维，模拟采集）',
-         '邻接矩阵（拓扑结构，1 维）+ 节点四时延（计算/通信/载荷/命令，4 维）+ 链路四特征（上行/下行/时延/丢包，4 维）。'],
-        ['② 知识库匹配方法（多距离 + 熵权法自适应加权融合）',
-         '八维特征向量分别在 <b>余弦 / 欧式 / 曼哈顿</b> 三种距离下计算归一化相似度（各 ∈[0,1]）；<br>'
-         + '再用 <b>熵权法</b> 对三种距离在 200 条案例上的分布求信息熵，熵小（区分度高）者权重更大；<br>'
-         + '综合相似度 = α·邻接矩阵Jaccard + (1−α)·(w₁·余弦 + w₂·欧式 + w₃·曼哈顿)，α=0.5；<br>'
-         + '<b>本次熵权自适应权重：</b>' + dwTxt + '（区分度低的距离被自动降权）。'
+        ['① 输入：单条边（路由器 → 安全中心）的五维数据（模拟采集）',
+         '采集时延 / 计算时延 / 通信时延（3 个 ms 级时延）+ 丢包率 + 数据重要等级 data_type（1~4）。不含邻接矩阵，也不是全电网信息。'],
+        ['② 知识库匹配方法（同 data_type 严格分组 + 多距离熵权融合）',
+         '先按 <b>data_type 严格分组</b>（历史样本按重要等级分类，禁止跨级匹配）；<br>'
+         + '在同等级样本内，用 <b>采集/计算/通信时延 + 丢包</b> 四维特征分别在余弦/欧式/曼哈顿三种距离下算归一化相似度；<br>'
+         + '再用 <b>熵权法</b> 对三种距离自适应加权融合；<br>'
+         + '<b>本次（data_type=' + dtGroup + '）熵权权重：</b>' + dwTxt + '。'
          + explainEntropySim],
-        ['③ 推导四维约束（电网需求，作约束而非目标）',
-         'data_type ← 全网最坏链路时延分档（&lt;3/&lt;6/&lt;9/≥9ms → 1/2/3/4）；<br>'
-         + 'max_delay_s ← 节点四时延最坏值 + 链路最坏时延，换算秒 + 调度余量（下限 0.5s、上限 1.5s）；<br>'
-         + 'max_error_rate ← 链路丢包率映射到算法联合误差率可解区间（下限 0.05、上限 0.2）；<br>'
-         + 'min_security_level ← 丢包 + 时延综合风险分档（1 最严 / 3 最松）。'
-         + (dc ? '<br><b>当前实时数据推导得：</b>data_type=' + dc.data_type
-              + '，总时延≤' + fmt(dc.max_delay_s, 4) + 's，误差率≤' + fmt(dc.max_error_rate, 5)
-              + '，安全等级≤' + dc.min_security_level : '')
-         + explainDerive],
-        ['④ 王博 multi_object 求解（多目标 0/1 整数规划，约束→五元组）',
+        ['③ 该边固定四维约束（预先确定，作校验与求解输入）',
+         '每条边在部署时固定一组四维约束（时延上限/误差率上限/安全等级/数据类型），不随实时数据推导；<br>'
+         + '该边约束用于：校验知识库匹配的五元组是否满足 + 喂王博求解综合调度五元组。'
+         + (ec ? '<br><b>本边 ' + (ec.edge_name || ec.edge_id) + '：</b>总时延≤' + fmt(ec.max_delay_s, 4) + 's，误差率≤' + fmt(ec.max_error_rate, 5) + '，安全≤' + ec.min_security_level + '，data_type=' + ec.data_type : '')
+         + explainEdge],
+        ['④ 综合调度（王博）multi_object 求解（该边约束 → 五元组）',
          '决策变量 x1(9 加密)×x2(3 检测)×x3(3 恢复)×x4(3 DoS)×x5(3 路由)；<br>'
          + '约束：sum(xᵢ)=1、总时延≤a、联合误差率≤b、安全等级≤c；<br>'
          + '目标：min Σ(归一化 T1..T5 + E + G + T_transfer)，cbc 整数规划求全局最优（沙箱环境降级纯 Python 等价穷举）。'],
         ['⑤ 输出两路五元组策略',
-         '知识库侧：匹配最相似历史案例得到五元组 B；王博侧：由四维约束求解得到五元组 A。'],
-        ['⑥ 四维约束校验 + 逐条回退 + 最终融合决策',
-         '知识库匹配的五元组做总时延/误差率/安全等级校验，不满足则回退次优样本直到通过（fallback_trail）；<br>'
-         + '两路五元组<b>一致→直接采纳</b>；<b>不一致→「时延/误差/安全」熵权法打分，效用低者胜</b>，并结合电网拓扑/状态给出最终最优五元组。'
+         '知识库侧：匹配到满足该边约束的最优同等级历史样本，取其五元组 B；综合调度侧：用该边约束求解得到五元组 A。'],
+        ['⑥ 该边约束校验 + 逐条回退 + 最终融合决策',
+         '知识库匹配的五元组做总时延/误差率/安全校验，不满足则回退次优同等级样本直到通过（fallback_trail）；<br>'
+         + '两路五元组<b>一致→直接采纳</b>；<b>不一致→「时延/误差率」两维熵权打分，效用低者胜</b>（剔除安全等级），给出最终最优五元组。'
          + explainEntropy]
       ];
       box.innerHTML = steps.map(function (s) {
@@ -4381,6 +4513,304 @@
         box.style.color = '';
       }
     }
+    // ============ 策略演示：三种距离 + 熵权 + 两路对比（代入最佳结果数值） ============
+    // 公式用自包含 HTML 数学排版（分数/上下标/根号/求和），离线可用、无需外部 LaTeX 库。
+    function renderGcDemo() {
+      const wrap = $('#gcDemoWrap');
+      const box = wrap ? wrap.querySelector('.gc-demo') : null;
+      if (!box) return;
+      if (!GC_QUERY || !GC_CASE || !GC_SIM) {
+        box.innerHTML = '<div class="gd-note" style="color:var(--muted)">请先点「生成实时数据并推荐策略」，有结果后才能演示公式代入。</div>';
+        return;
+      }
+      // —— 取 q（实时向量）与最佳 c（历史向量）的 4 维数值 ——
+      const q = [
+        Number(GC_QUERY.collect_delay_ms), Number(GC_QUERY.calc_delay_ms),
+        Number(GC_QUERY.comm_delay_ms), Number(GC_QUERY.loss_rate)
+      ];
+      const best = (GC_LIB || []).find(function (c) { return c.case_id === GC_CASE; });
+      const cvec = best ? [
+        Number(best.collect_delay_ms), Number(best.calc_delay_ms),
+        Number(best.comm_delay_ms), Number(best.loss_rate)
+      ] : null;
+      const F = function (v, d) { return v != null ? Number(v).toFixed(d) : '-'; };
+      const FV = function (v, d) { return v != null ? Number(v).toFixed(d) : '-'; };
+
+      // —— 前端按标准定义重算三种距离（与后端 grid_case_kb 公式一致） ——
+      let demo = null;
+      if (cvec) {
+        const dot = q[0] * cvec[0] + q[1] * cvec[1] + q[2] * cvec[2] + q[3] * cvec[3];
+        const nq = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        const nc = Math.sqrt(cvec[0] * cvec[0] + cvec[1] * cvec[1] + cvec[2] * cvec[2] + cvec[3] * cvec[3]);
+        const cosRaw = nq > 1e-12 && nc > 1e-12 ? dot / (nq * nc) : 0;
+        const cosSim = 0.5 + 0.5 * Math.max(-1, Math.min(1, cosRaw));
+        const dEuc = Math.sqrt((q[0] - cvec[0]) ** 2 + (q[1] - cvec[1]) ** 2 + (q[2] - cvec[2]) ** 2 + (q[3] - cvec[3]) ** 2);
+        const eucSim = 1 / (1 + dEuc);
+        const dMan = Math.abs(q[0] - cvec[0]) + Math.abs(q[1] - cvec[1]) + Math.abs(q[2] - cvec[2]) + Math.abs(q[3] - cvec[3]);
+        const manSim = 1 / (1 + dMan);
+        const dw = (GC_SIM && GC_SIM.distance_weights) || {};
+        const w1 = Number(dw.cosine), w2 = Number(dw.euclidean), w3 = Number(dw.manhattan);
+        const fused = w1 * cosSim + w2 * eucSim + w3 * manSim;
+        demo = { q, cvec, dot, nq, nc, cosRaw, cosSim, dEuc, eucSim, dMan, manSim, w1, w2, w3, fused };
+      }
+
+      const esc = function (x) { return String(x == null ? '-' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+      // 分数排版辅助
+      const frac = function (num, den) { return '<span class="frac"><span class="num">' + num + '</span><span class="den">' + den + '</span></span>'; };
+      // 根号排版辅助：√ 符号 + 覆盖被开方数的横线
+      const radic = function (inner) { return '<span class="radic"><span class="sign">√</span><span class="radicand">' + inner + '</span></span>'; };
+      // 示意图：下拉选项框里放一张示意 SVG（示意到位、不追求精准）
+      const figDetails = function (label, svg) {
+        return '<details class="gd-fig" style="margin-top:4px"><summary style="cursor:pointer;color:var(--blue)">🖼 ' + label + '</summary>'
+          + '<div class="gd-fig-box">' + svg + '</div></details>';
+      };
+      const qLabel = 'q=[' + q.map(function (v) { return FV(v, 3); }).join(', ') + ']';
+      const cLabel = cvec ? 'c=[' + cvec.map(function (v) { return FV(v, 3); }).join(', ') + ']' : 'c=[-]';
+      const dataType = GC_QUERY.data_type != null ? GC_QUERY.data_type : '-';
+
+      let html = '';
+      // 顶部：当前 q 与最佳 c
+      html += '<div class="gd-note" style="margin-bottom:10px">本次实时向量 q 与最佳匹配历史向量 c（data_type=' + dataType + ' 同等级）：<br>'
+        + '<code style="color:var(--blue)">' + qLabel + '</code>　<code style="color:var(--green)">' + cLabel + '</code>'
+        + '（四个分量依次为：采集时延 ms、计算时延 ms、通信时延 ms、丢包率）</div>';
+
+      html += '<div class="gd-row">';
+      // ---------- 左列：知识库匹配（三种距离 + 熵权 + 结果） ----------
+      html += '<div class="gd-col"><div class="gd-sec"><h4>一、知识库匹配：三种距离 + 熵权 + 结果</h4>';
+      // 1) 余弦
+      html += '<div class="gd-eq">余弦相似度　cos_sim = ' + frac('(cos + 1)', '2') + '，其中 cos = ' + frac('q·c', '‖q‖·‖c‖') + '</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>q·c</code> = q 与 c 的点积（对应分量相乘再相加）；<code>‖q‖</code> = q 的模长 = ' + radic('q₁²+q₂²+q₃²+q₄²') + '；<code>‖c‖</code> = c 的模长 = ' + radic('c₁²+c₂²+c₃²+c₄²') + '；<code>cos</code> = 两向量夹角余弦（∈[−1,1]）；再映射到 [0,1]。</div>'
+        + figDetails('余弦看“方向夹角”', '<svg viewBox="0 0 340 200" xmlns="http://www.w3.org/2000/svg">'
+          + '<line x1="40" y1="170" x2="320" y2="170" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<line x1="40" y1="170" x2="40" y2="20" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<line x1="40" y1="170" x2="290" y2="70" stroke="#3b82f6" stroke-width="3" marker-end="url(#arrB)"/>'
+          + '<line x1="40" y1="170" x2="235" y2="80" stroke="#16a34a" stroke-width="3" marker-end="url(#arrG)"/>'
+          + '<path d="M84 148 A60 60 0 0 1 88 144" fill="none" stroke="#f59e0b" stroke-width="2.5"/>'
+          + '<text x="46" y="185" font-size="11" fill="#8a8a8a">原点 O</text>'
+          + '<text x="296" y="64" font-size="12" fill="#3b82f6" font-weight="bold">q 实时</text>'
+          + '<text x="240" y="72" font-size="12" fill="#16a34a" font-weight="bold">c 历史</text>'
+          + '<text x="96" y="128" font-size="12" fill="#f59e0b" font-weight="bold">θ 夹角</text>'
+          + '<text x="130" y="28" font-size="11" fill="#666">方向越一致 → 夹角越小 → cos 越接近 1</text>'
+          + '<text x="130" y="42" font-size="11" fill="#666">两条线越“贴在一起”越相似</text>'
+          + '<defs><marker id="arrB" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#3b82f6"/></marker>'
+          + '<marker id="arrG" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#16a34a"/></marker></defs></svg>');
+      if (demo) {
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（最佳结果）</div>'
+          + 'q·c = ' + F(demo.dot, 6) + '，‖q‖=' + F(demo.nq, 4) + '，‖c‖=' + F(demo.nc, 4) + '<br>'
+          + 'cos = ' + F(demo.dot, 6) + ' / (' + F(demo.nq, 4) + ' × ' + F(demo.nc, 4) + ') = ' + F(demo.cosRaw, 6) + '<br>'
+          + 'cos_sim = (' + F(demo.cosRaw, 6) + ' + 1) / 2 = <b>' + F(demo.cosSim, 6) + '</b></div>';
+      }
+      // 2) 欧式
+      html += '<div class="gd-eq">欧式相似度　euc_sim = ' + frac('1', '1 + d₂') + '，其中 d₂ = ' + radic('Σ(qᵢ − cᵢ)²') + '</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>d₂</code> = 两点的欧氏距离（各分量差的平方和再开平方根，即' + radic('(q₁−c₁)²+(q₂−c₂)²+(q₃−c₃)²+(q₄−c₄)²') + '）；<code>qᵢ</code>/<code>cᵢ</code> = q/c 的第 i 个分量；结果 ∈(0,1]，越大越近。</div>'
+        + figDetails('欧式看“两点直线距离”', '<svg viewBox="0 0 340 170" xmlns="http://www.w3.org/2000/svg">'
+          + '<line x1="30" y1="20" x2="30" y2="150" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<line x1="30" y1="150" x2="330" y2="150" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<circle cx="70" cy="60" r="6" fill="#3b82f6"/><text x="80" y="52" font-size="13" fill="#3b82f6" font-weight="bold">q</text>'
+          + '<circle cx="270" cy="115" r="6" fill="#16a34a"/><text x="280" y="122" font-size="13" fill="#16a34a" font-weight="bold">c</text>'
+          + '<line x1="70" y1="60" x2="270" y2="115" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4"/>'
+          + '<text x="150" y="78" font-size="13" fill="#f59e0b" font-weight="bold">d₂ 直线</text>'
+          + '<line x1="70" y1="60" x2="70" y2="115" stroke="#e5e7eb" stroke-width="1" stroke-dasharray="3 3"/>'
+          + '<line x1="70" y1="115" x2="270" y2="115" stroke="#e5e7eb" stroke-width="1" stroke-dasharray="3 3"/>'
+          + '<text x="40" y="95" font-size="11" fill="#999">Δy</text><text x="160" y="143" font-size="11" fill="#999">Δx</text>'
+          + '<text x="60" y="30" font-size="12" fill="#666">d₂ = 两点的直线距离（勾股定理）</text>'
+          + '<text x="60" y="44" font-size="12" fill="#666">两点越近 → d₂ 越小 → 相似度越高</text></svg>');
+      if (demo) {
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（最佳结果）</div>'
+          + 'd₂ = ' + radic('(' + F(q[0], 3) + '−' + F(cvec[0], 3) + ')² + (' + F(q[1], 3) + '−' + F(cvec[1], 3) + ')² + (' + F(q[2], 3) + '−' + F(cvec[2], 3) + ')² + (' + F(q[3], 5) + '−' + F(cvec[3], 5) + ')²') + ' = ' + F(demo.dEuc, 4) + '<br>'
+          + 'euc_sim = 1 / (1 + ' + F(demo.dEuc, 4) + ') = <b>' + F(demo.eucSim, 6) + '</b></div>';
+      }
+      // 3) 曼哈顿
+      html += '<div class="gd-eq">曼哈顿相似度　man_sim = ' + frac('1', '1 + d₁') + '，其中 d₁ = Σ|qᵢ − cᵢ|</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>d₁</code> = 曼哈顿距离（各分量差的绝对值之和，沿坐标轴走）；结果 ∈(0,1]，越大越近。</div>'
+        + figDetails('曼哈顿看“沿网格走的折线”', '<svg viewBox="0 0 340 170" xmlns="http://www.w3.org/2000/svg">'
+          + '<line x1="30" y1="150" x2="330" y2="150" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<line x1="30" y1="20" x2="30" y2="150" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<circle cx="70" cy="60" r="6" fill="#3b82f6"/><text x="80" y="52" font-size="13" fill="#3b82f6" font-weight="bold">q</text>'
+          + '<circle cx="270" cy="115" r="6" fill="#16a34a"/><text x="280" y="122" font-size="13" fill="#16a34a" font-weight="bold">c</text>'
+          + '<path d="M70 60 L70 115 L270 115" fill="none" stroke="#8b5cf6" stroke-width="3" stroke-linejoin="round"/>'
+          + '<text x="52" y="95" font-size="12" fill="#8b5cf6" font-weight="bold">Δy</text>'
+          + '<text x="160" y="135" font-size="12" fill="#8b5cf6" font-weight="bold">Δx</text>'
+          + '<line x1="70" y1="60" x2="270" y2="115" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 4"/>'
+          + '<text x="175" y="80" font-size="11" fill="#f59e0b">直线(欧式)</text>'
+          + '<text x="60" y="30" font-size="12" fill="#666">只能沿横竖方向走，像城市街道</text>'
+          + '<text x="60" y="44" font-size="12" fill="#666">d₁ = Δx + Δy，各分量差绝对值相加</text></svg>');
+      if (demo) {
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（最佳结果）</div>'
+          + 'd₁ = |' + F(q[0], 3) + '−' + F(cvec[0], 3) + '| + |' + F(q[1], 3) + '−' + F(cvec[1], 3) + '| + |' + F(q[2], 3) + '−' + F(cvec[2], 3) + '| + |' + F(q[3], 5) + '−' + F(cvec[3], 5) + '| = ' + F(demo.dMan, 4) + '<br>'
+          + 'man_sim = 1 / (1 + ' + F(demo.dMan, 4) + ') = <b>' + F(demo.manSim, 6) + '</b></div>';
+      }
+      // 4) 熵权
+      html += '<div class="gd-eq">熵权权重　pᵢ = ' + frac('xᵢ', 'Σx') + '，e = −' + frac('Σ pᵢ·ln(pᵢ)', 'ln(N)') + '，d = 1 − e，w = ' + frac('d', 'Σd') + '</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>xᵢ</code> = 同等级第 i 条样本在该距离下的相似度；<code>pᵢ</code> = 归一化占比；<code>N</code> = 同等级样本数；<code>e</code> = 信息熵（越均匀越大）；<code>d</code> = 差异系数；<code>w</code> = 该距离权重。</div>'
+        + figDetails('熵权＝谁更能“分得清”谁权重大', '<svg viewBox="0 0 340 190" xmlns="http://www.w3.org/2000/svg">'
+          + '<text x="16" y="20" font-size="11.5" fill="#666" font-weight="bold">① 打分都差不多 → 分不清谁好 → 权重小</text>'
+          + '<rect x="32" y="30" width="24" height="34" fill="#cbd5e1"/><rect x="60" y="32" width="24" height="32" fill="#cbd5e1"/><rect x="88" y="34" width="24" height="30" fill="#cbd5e1"/><rect x="116" y="31" width="24" height="33" fill="#cbd5e1"/><rect x="144" y="33" width="24" height="31" fill="#cbd5e1"/>'
+          + '<text x="32" y="78" font-size="10" fill="#999">样本 A B C D E（高度接近）</text>'
+          + '<text x="196" y="40" font-size="11" fill="#999">熵 e 大 → 权重 w 小</text>'
+          + '<text x="16" y="112" font-size="11.5" fill="#666" font-weight="bold">② 打分有明显高低 → 分得清 → 权重大</text>'
+          + '<rect x="32" y="122" width="24" height="10" fill="#f59e0b"/><rect x="60" y="122" width="24" height="24" fill="#f59e0b"/><rect x="88" y="122" width="24" height="42" fill="#ef4444"/><rect x="116" y="122" width="24" height="18" fill="#f59e0b"/><rect x="144" y="122" width="24" height="6" fill="#f59e0b"/>'
+          + '<text x="32" y="178" font-size="10" fill="#999">样本 A B C D E（一眼分好坏）</text>'
+          + '<text x="196" y="132" font-size="11" fill="#999">熵 e 小 → 权重 w 大</text></svg>');
+      if (demo) {
+        const wsum = demo.w1 + demo.w2 + demo.w3;
+        const ed = (GC_SIM && GC_SIM.entropy_detail) || {};
+        const nSamples = ed.n != null ? ed.n : '-';
+        const cols = ed.columns || [];
+        const colNames = ['余弦', '欧式', '曼哈顿'];
+        let rows = '';
+        for (let k = 0; k < 3; k++) {
+          const c = cols[k] || {};
+          const e = c.e != null ? F(c.e, 8) : '-';
+          const d = c.d != null ? F(c.d, 8) : '-';
+          const w = c.w != null ? F(c.w, 6) : '-';
+          const lo = c.col_min != null ? F(c.col_min, 4) : '-';
+          const hi = c.col_max != null ? F(c.col_max, 4) : '-';
+          rows += '<tr><td style="padding:3px 8px">' + colNames[k] + '</td>'
+            + '<td style="padding:3px 8px">' + lo + ' ~ ' + hi + '</td>'
+            + '<td style="padding:3px 8px">e = ' + e + '</td>'
+            + '<td style="padding:3px 8px">d = 1−e = ' + d + '</td>'
+            + '<td style="padding:3px 8px;font-weight:600">w = ' + w + '</td></tr>';
+        }
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（本次熵权过程）</div>'
+          + '同 data_type 样本数 N = <b>' + nSamples + '</b>，对每种距离的相似度排成一列（N×3 矩阵），逐列算 pᵢ → 熵 e → 差异 d → 权重 w：<br>'
+          + '<table style="border-collapse:collapse;font-size:11px;margin-top:4px"><thead><tr>'
+          + '<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--line2)">距离</th>'
+          + '<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--line2)">该列相似度范围</th>'
+          + '<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--line2)">信息熵 e</th>'
+          + '<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--line2)">差异系数 d</th>'
+          + '<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--line2)">权重 w</th></tr></thead><tbody>'
+          + rows + '</tbody></table>'
+          + '<div style="margin-top:4px">pᵢ = 该列第 i 个相似度 ÷ 该列总和；e = −Σ pᵢ·ln(pᵢ) / ln(N)；d = 1 − e；w = d ÷ (三种距离的 d 之和)。'
+          + '某列相似度越<b>集中/差异大</b> → 熵 e 越小 → d 越大 → 权重 w 越大。</div>'
+          + '<span class="gd-note">校验：三者 w 之和 = ' + F(wsum, 4) + '（=1）。</span></div>';
+      }
+      // 5) 综合相似度 + 结果
+      html += '<div class="gd-eq">综合相似度　S = w₁·cos_sim + w₂·euc_sim + w₃·man_sim</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>S</code> = 该样本的综合相似度；<code>w₁/w₂/w₃</code> = 熵权权重；按 S 降序，最大者即最佳匹配样本。</div>'
+        + figDetails('三块加权叠加成总分', '<svg viewBox="0 0 340 200" xmlns="http://www.w3.org/2000/svg">'
+          + '<text x="16" y="20" font-size="11.5" fill="#666">三种相似度各自乘权重，摞起来就是总分</text>'
+          + '<text x="16" y="34" font-size="11.5" fill="#666">S 最大的那条历史样本 ＝ 最佳匹配</text>'
+          + '<line x1="40" y1="185" x2="330" y2="185" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<line x1="40" y1="185" x2="40" y2="50" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<rect x="70" y="95" width="58" height="90" fill="#3b82f6"/><text x="78" y="115" font-size="11" fill="#fff">w₁·cos</text>'
+          + '<rect x="132" y="72" width="58" height="113" fill="#16a34a"/><text x="140" y="92" font-size="11" fill="#fff">w₂·euc</text>'
+          + '<rect x="194" y="52" width="58" height="133" fill="#8b5cf6"/><text x="202" y="72" font-size="11" fill="#fff">w₃·man</text>'
+          + '<line x1="256" y1="52" x2="330" y2="52" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5 3"/>'
+          + '<text x="258" y="46" font-size="12" fill="#f59e0b" font-weight="bold">总分 S</text>'
+          + '<text x="258" y="196" font-size="10" fill="#999">（越高越像）</text></svg>');
+      if (demo) {
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（最佳结果）</div>'
+          + 'S = ' + F(demo.w1, 4) + '×' + F(demo.cosSim, 6) + ' + ' + F(demo.w2, 4) + '×' + F(demo.eucSim, 6) + ' + ' + F(demo.w3, 4) + '×' + F(demo.manSim, 6) + '<br>'
+          + '= <b>' + F(demo.fused, 6) + '</b>　→ 匹配到 <code>' + esc(GC_CASE) + '</code>，取其五元组策略。</div>';
+      }
+      html += '</div></div>';
+
+      // ---------- 右列：知识库 vs 综合调度对比 ----------
+      html += '<div class="gd-col"><div class="gd-sec"><h4>二、知识库 vs 综合调度：两维对比</h4>';
+      const m = GC_METHOD || {};
+      const kb = m.kb || {};
+      const wg = m.wang || {};
+      const dimsCmp = [
+        ['总时延 total_delay_s', kb.total_delay_s, wg.total_delay_s],
+        ['误差率 error_rate', kb.error_rate, wg.error_rate]
+      ];
+      const fd = GC_FINAL || {};
+      const cmp = fd.comparison || {};
+      const cmpWeights = cmp.weights || {};
+      const cmpUtil = cmp.utility || {};
+      const kbTuple = [kb.encryption, kb.anomaly_detection, kb.anomaly_recovery, kb.dos_detection, kb.routing].join('/');
+      const wgTuple = [wg.encryption, wg.anomaly_detection, wg.anomaly_recovery, wg.dos_detection, wg.routing].join('/');
+      const sameTuple = (fd.decision === 'consistent') || (kbTuple === wgTuple);
+      const wDelay = Number(cmpWeights.total_delay_s);
+      const wErr = Number(cmpWeights.error_rate);
+
+      // —— 结论先行：五元组相同直接采纳；不同才走熵权打分 ——
+      if (sameTuple) {
+        html += '<div class="gd-note" style="margin-bottom:6px;padding:6px 8px;border:1px solid var(--green);border-radius:6px;background:rgba(22,163,74,0.06)">'
+          + '<b>两路五元组一致：<code>' + esc(kbTuple) + '</code>，直接采纳，无需再靠熵权分出胜负。</b>'
+          + ' 下面仅列出「时延 + 误差率」两维熵权的三步做法（供了解方法），不再代入数值计算。</div>';
+      } else {
+        const wname0 = fd.winner === 'knowledge_base' ? '知识库' : '综合调度';
+        html += '<div class="gd-note" style="margin-bottom:6px;padding:6px 8px;border:1px solid var(--orange);border-radius:6px">'
+          + '<b>两路五元组不一致</b>，需用「时延 + 误差率」两维熵权打分选优，效用低者胜。下面逐步代入数值演示。</div>';
+      }
+
+      // —— 第 1 步：两方案 × 两指标矩阵 ——
+      html += '<div class="gd-eq">第 1 步 · 排矩阵：两方案 × 两指标（越小越优）</div>';
+      let cmpRows = '';
+      dimsCmp.forEach(function (d) {
+        cmpRows += '<tr><td style="padding:3px 8px">' + d[0] + '</td>'
+          + '<td style="padding:3px 8px">' + (d[1] != null ? F(d[1], 6) : '-') + '</td>'
+          + '<td style="padding:3px 8px">' + (d[2] != null ? F(d[2], 6) : '-') + '</td></tr>';
+      });
+      if (!sameTuple) {
+        html += '<div class="gd-ex" style="padding:6px 8px"><div class="gd-ex-title">原始数值</div>'
+          + '<table style="border-collapse:collapse;font-size:11px"><thead><tr>'
+          + '<th style="text-align:left;padding:3px 8px;border-bottom:1px solid var(--line2)">指标</th>'
+          + '<th style="padding:3px 8px;border-bottom:1px solid var(--line2)">知识库</th>'
+          + '<th style="padding:3px 8px;border-bottom:1px solid var(--line2)">综合调度</th></tr></thead><tbody>'
+          + cmpRows + '</tbody></table>'
+          + '<div style="margin-top:4px">两个指标都是「越小越优」，熵权前先 <b>取负正向化</b>：变成 −总时延、−误差率（越大越优），再按列归一化。</div></div>';
+      }
+
+      // —— 第 2 步：熵权定权重 ——
+      html += '<div class="gd-eq">第 2 步 · 熵权定权重　pᵢ = ' + frac('xᵢ', 'Σx') + '，e = −' + frac('Σ pᵢ·ln(pᵢ)', 'ln(2)') + '，d = 1 − e，w = ' + frac('d', 'Σd') + '</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>xᵢ</code> = 该列第 i 个方案（共 2 个）正向化后的值；<code>pᵢ</code> = 归一化占比；<code>e</code> = 该指标信息熵（两方案差距越小越接近 1）；<code>d</code> = 差异系数；<code>w</code> = 该指标权重。分母 ln(2) 因只有 2 个方案。</div>'
+        + figDetails('两个方案在同一指标上“差得开”才说明这指标管用', '<svg viewBox="0 0 340 180" xmlns="http://www.w3.org/2000/svg">'
+          + '<text x="16" y="20" font-size="11.5" fill="#666">能分出高低的指标 → 熵小 → 权重大</text>'
+          + '<text x="16" y="34" font-size="11.5" fill="#666">分不出高低的指标 → 熵大 → 权重小</text>'
+          + '<line x1="30" y1="160" x2="330" y2="160" stroke="#c9c9c9" stroke-width="1"/>'
+          + '<rect x="70" y="100" width="44" height="60" fill="#3b82f6"/><rect x="122" y="100" width="44" height="60" fill="#16a34a"/>'
+          + '<text x="72" y="172" font-size="10" fill="#666">时延：两方案</text>'
+          + '<text x="72" y="184" font-size="10" fill="#999">一样→无区分</text>'
+          + '<rect x="220" y="70" width="44" height="90" fill="#f59e0b"/><rect x="272" y="130" width="44" height="30" fill="#ef4444"/>'
+          + '<text x="222" y="172" font-size="10" fill="#666">误差率：两方案</text>'
+          + '<text x="222" y="184" font-size="10" fill="#999">差距大→有区分</text></svg>');
+      if (!sameTuple) {
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（本次）</div>'
+          + '本次两路不一致，w(时延) = <b>' + F(wDelay, 6) + '</b>、w(误差) = <b>' + F(wErr, 6) + '</b>（区分度大的指标权重大）。</div>';
+      }
+
+      // —— 第 3 步：min-max 归一化 + 效用分 ——
+      html += '<div class="gd-eq">第 3 步 · 归一化 + 效用分　x′ = ' + frac('x − lo', 'hi − lo') + '，U = w₁·x′₁ + w₂·x′₂</div>'
+        + '<div class="gd-vars"><b>量说明</b>：<code>lo/hi</code> = 两方案该指标的最小/最大值；<code>x′</code> = min-max 归一化（越小越优→较小者=0，较大者=1）；<code>U</code> = 加权效用分，越小越优。</div>'
+        + figDetails('把任意大小的数值压到 0~1 统一比较', '<svg viewBox="0 0 340 150" xmlns="http://www.w3.org/2000/svg">'
+          + '<line x1="30" y1="80" x2="320" y2="80" stroke="#c9c9c9" stroke-width="2"/>'
+          + '<circle cx="30" cy="80" r="5" fill="#3b82f6"/><text x="22" y="70" font-size="12" fill="#3b82f6" font-weight="bold">lo</text>'
+          + '<circle cx="320" cy="80" r="5" fill="#ef4444"/><text x="300" y="70" font-size="12" fill="#ef4444" font-weight="bold">hi</text>'
+          + '<circle cx="30" cy="80" r="3" fill="#fff" stroke="#3b82f6"/>'
+          + '<line x1="30" y1="100" x2="320" y2="100" stroke="#c9c9c9" stroke-width="2"/>'
+          + '<text x="22" y="120" font-size="12" fill="#16a34a" font-weight="bold">0</text>'
+          + '<text x="308" y="120" font-size="12" fill="#ef4444" font-weight="bold">1</text>'
+          + '<text x="150" y="48" font-size="12" fill="#666">把「秒」「比例」等不同单位</text>'
+          + '<text x="150" y="62" font-size="12" fill="#666">统一压到 0~1，才能相加比较</text>'
+          + '<text x="60" y="138" font-size="11" fill="#999">越小越优 → 小值落 0、大值落 1</text></svg>');
+      if (!sameTuple && cmpUtil.kb != null && cmpUtil.wang != null) {
+        html += '<div class="gd-ex"><div class="gd-ex-title">数值代入（本次）</div>'
+          + 'U(知识库) = ' + F(wDelay, 6) + '×x′₁ + ' + F(wErr, 6) + '×x′₂ = <b>' + F(cmpUtil.kb, 6) + '</b>；U(综合调度) = ' + F(wDelay, 6) + '×x′₁ + ' + F(wErr, 6) + '×x′₂ = <b>' + F(cmpUtil.wang, 6) + '</b><br>'
+          + '<span style="color:var(--hint)">效用分低者胜（越小越优）。</span></div>';
+      }
+
+      // —— 结论（已在最前说明，这里仅在不一致时补一句胜负） ——
+      if (!sameTuple) {
+        const wname = fd.winner === 'knowledge_base' ? '知识库' : '综合调度';
+        html += '<div class="gd-note" style="margin-top:6px;color:var(--orange)">熵权打分结果 → <b>' + wname + '</b>更优，采纳其五元组。</div>';
+      }
+      // 为何两路总时延/误差率一致的解释
+      html += '<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--blue)">为什么两路的总时延、误差率总是一模一样？点击看原因</summary>'
+        + '<div style="font-size:11px;color:var(--muted);line-height:1.7;margin-top:4px">'
+        + '因为<b>知识库五元组本身也是王博求解器在同一条边、同一套固定约束下求出来的</b>：<br>'
+        + '① 历史案例库在生成时（<code>generate_edge_cases</code>），每条样本的五元组就是用 <code>_solve_strategy(edge)</code> 调王博 <code>multi_object</code> 求解并存的；<br>'
+        + '② 现在的「综合调度」五元组，是用<b>同一条边的同一套固定四维约束</b>（时延上限/误差上限/安全等级/数据类型）再跑一次王博求解器；<br>'
+        + '③ 两者用的是<b>同一套常量表</b>（T1~T5 各算法时延、E_RATE 联合误差率、G_LEVEL 安全等级、T_TRANSFER 传输时延、T_DISPATCH）和<b>同一个目标函数</b>（归一化时延+误差+安全+传输 求和取 min）；<br>'
+        + '④ 王博是 0/1 整数规划的<b>全局最优解</b>，同输入、同目标函数时最优解唯一（在本数据下 routing 只会落在 2 或 3，其余固定为 6/2/3/2）；<br>'
+        + '所以「匹配到的历史五元组」和「现场重算的五元组」必然是同一个，反查出来的总时延、误差率自然分毫不差。这正是「知识库命中 = 综合调度」的一致性保证——知识库的意义是<b>免去实时求解、直接复用已验证结果</b>，而不是给出一套不同的答案。'
+        + '</div></details>';
+      html += '</div></div></div>';
+
+      box.innerHTML = html;
+    }
     const gcToggleTable = $('#gcToggleTable');
     if (gcToggleTable) gcToggleTable.addEventListener('click', function () {
       const wrap = $('#gcCaseTableWrap');
@@ -4399,7 +4829,16 @@
       gcToggleFlow.textContent = show ? '收起策略产生流程' : '查看策略产生流程';
       if (show) renderGcFlow();
     });
-    // 电网原始数据案例库模式：生成模拟实时八维数据 → /kb/recommend → 四维约束回退 → 五元组策略
+    const gcToggleDemo = $('#gcToggleDemo');
+    if (gcToggleDemo) gcToggleDemo.addEventListener('click', function () {
+      const wrap = $('#gcDemoWrap');
+      if (!wrap) return;
+      const show = wrap.style.display === 'none';
+      wrap.style.display = show ? 'block' : 'none';
+      gcToggleDemo.textContent = show ? '收起策略演示' : '查看策略演示';
+      if (show) renderGcDemo();
+    });
+    // 电网原始数据案例库模式：生成模拟某条边的五维数据 → /kb/recommend → 同等级匹配 → 该边约束回退 → 五元组策略
     const gcGenerate = $('#gcGenerate');
     if (gcGenerate) gcGenerate.addEventListener('click', function () {
       const st = $('#gcStatus');
@@ -4412,7 +4851,7 @@
         return isNaN(v) ? dflt : v;
       };
       const n = num('#gcCaseN', 200), seed = num('#gcSeed', 20261209);
-      const rtSeed = num('#gcRtSeed', 12345), nodes = num('#gcNodes', 50);
+      const rtSeed = num('#gcRtSeed', 12345), edges = num('#gcNodes', 8);
       st.textContent = '正在生成 200 条历史案例（首次约 25~40 秒，之后缓存命中）…';
       q.textContent = ''; gc.textContent = ''; r.textContent = ''; tr.textContent = '';
       const wboxClr = $('#gcWang'); if (wboxClr) { wboxClr.textContent = ''; }
@@ -4421,9 +4860,9 @@
       gcGenerate.disabled = true;
       const body = {
         requirement: {
-          realtime_grid_state: true,
+          realtime_link_state: true,
           realtime_seed: rtSeed,
-          case_config: { n: n, seed: seed, n_nodes: nodes }
+          case_config: { n: n, seed: seed, n_edges: edges }
         }
       };
       fetch('http://127.0.0.1:8710/kb/recommend', {
@@ -4436,28 +4875,25 @@
           const t1 = (data && data.task1) || {};
           const t2 = (data && data.task2) || {};
           const cc = data && data.constraint_check;
-          const dc = data && data.derived_constraints;
+          const ec = data && data.edge_constraint;
           const trail = data && data.fallback_trail;
           st.textContent = '完成 · 案例库 ' + (t1.case_count || n) + ' 条 · '
-            + (t1.query_generated ? '已采集一帧实时八维数据' : '使用传入数据');
-          // 八维数据摘要（节点四时延 + 链路四特征均值）
+            + (t1.query_generated ? '已采集一帧某条边的五维数据' : '使用传入数据');
+          // 五维数据摘要（采集/计算/通信时延 + 丢包 + data_type）
           const qs = t1.query || {};
-          const nm = qs.node_means || {}, lm = qs.link_means || {};
-          q.textContent = '实时八维数据：节点 ' + (qs.n_nodes || '-') + ' · 链路 ' + (qs.n_edges || '-')
-            + ' ｜ 节点四时延(ms) 计算 ' + (nm.calc != null ? Number(nm.calc).toFixed(3) : '-')
-            + ' / 通信 ' + (nm.comm != null ? Number(nm.comm).toFixed(3) : '-')
-            + ' / 载荷 ' + (nm.payload != null ? Number(nm.payload).toFixed(3) : '-')
-            + ' / 命令 ' + (nm.cmd != null ? Number(nm.cmd).toFixed(3) : '-')
-            + ' ｜ 链路四特征 上行 ' + (lm.up != null ? Number(lm.up).toFixed(1) + 'kbps' : '-')
-            + ' / 下行 ' + (lm.down != null ? Number(lm.down).toFixed(1) + 'kbps' : '-')
-            + ' / 时延 ' + (lm.delay != null ? Number(lm.delay).toFixed(3) + 'ms' : '-')
-            + ' / 丢包 ' + (lm.loss != null ? (Number(lm.loss) * 100).toFixed(3) + '%' : '-');
-          // 推导出的四维约束
-          if (dc) {
-            gc.textContent = '推导四维约束：总时延 ≤ ' + (dc.max_delay_s != null ? Number(dc.max_delay_s).toFixed(3) + 's' : '-')
-              + ' · 误差率 ≤ ' + (dc.max_error_rate != null ? Number(dc.max_error_rate).toFixed(4) : '-')
-              + ' · 安全等级 ≤ ' + (dc.min_security_level != null ? dc.min_security_level : '-')
-              + ' · 数据类型 ' + (dc.data_type != null ? dc.data_type : '-');
+          q.textContent = '实时五维数据：边 ' + (qs.edge_id || '-')
+            + ' ｜ 采集 ' + (qs.collect_delay_ms != null ? Number(qs.collect_delay_ms).toFixed(3) + 'ms' : '-')
+            + ' / 计算 ' + (qs.calc_delay_ms != null ? Number(qs.calc_delay_ms).toFixed(3) + 'ms' : '-')
+            + ' / 通信 ' + (qs.comm_delay_ms != null ? Number(qs.comm_delay_ms).toFixed(3) + 'ms' : '-')
+            + ' / 丢包 ' + (qs.loss_rate != null ? (Number(qs.loss_rate) * 100).toFixed(3) + '%' : '-')
+            + ' ｜ 数据重要等级 data_type=' + (qs.data_type != null ? qs.data_type : '-');
+          // 该边固定四维约束（预先确定，不随实时数据推导）
+          if (ec) {
+            gc.textContent = '该边固定四维约束：' + (ec.edge_name || ec.edge_id || '-')
+              + ' ｜ 总时延 ≤ ' + (ec.max_delay_s != null ? Number(ec.max_delay_s).toFixed(3) + 's' : '-')
+              + ' · 误差率 ≤ ' + (ec.max_error_rate != null ? Number(ec.max_error_rate).toFixed(4) : '-')
+              + ' · 安全等级 ≤ ' + (ec.min_security_level != null ? ec.min_security_level : '-')
+              + ' · 数据类型 ' + (ec.data_type != null ? ec.data_type : '-');
           }
           const b = t1.best || {};
           const m = t2.kb_method || {};
@@ -4474,7 +4910,7 @@
           if (m.error_rate != null) parts.push('误差率 ' + Number(m.error_rate).toFixed(6));
           if (m.security_level != null) parts.push('安全等级 ' + m.security_level);
           if (cc && cc.checks && cc.checks.length) {
-            parts.push('四维约束校验：' + cc.checks.map(function (c) {
+            parts.push('该边约束校验：' + cc.checks.map(function (c) {
               return (c.passed ? '✓' : '✗') + c.dimension + ' ' + c.value + '≤' + c.limit;
             }).join('，'));
           }
@@ -4486,7 +4922,7 @@
           const cmpbox = $('#gcCompare');
           if (wbox) {
             if (w.encryption != null) {
-              wbox.textContent = '综合调度五元组（王博 multi_object，四维约束推导求解）：加密 '
+              wbox.textContent = '综合调度五元组（王博 multi_object，该边固定约束求解）：加密 '
                 + w.encryption + ' / 检测 ' + w.anomaly_detection
                 + ' / 恢复 ' + w.anomaly_recovery + ' / DoS ' + w.dos_detection
                 + ' / 路由 ' + w.routing
@@ -4527,21 +4963,24 @@
           // 回退过程（若不满足则逐条回退）
           if (trail && trail.length > 1) {
             const rejected = trail.filter(function (t) { return !t.passed; });
-            tr.textContent = '回退过程：前 ' + rejected.length + ' 条最相似样本的策略不满足四维约束'
+            tr.textContent = '回退过程：前 ' + rejected.length + ' 条最相似同等级样本的策略不满足该边约束'
               + '（' + rejected.slice(0, 3).map(function (t) { return t.case_id; }).join('、')
               + (rejected.length > 3 ? ' 等' : '') + '），回退到 ' + (b.case_id || '-') + ' 通过。';
           } else if (trail && trail.length === 1) {
-            tr.textContent = '最相似样本即满足四维约束，无需回退。';
+            tr.textContent = '最相似同等级样本即满足该边约束，无需回退。';
           }
-          // —— 历史案例表格 + 策略产生流程（缓存数据，点击按钮展开） ——
+          // —— 历史案例表格 + 策略产生流程 + 策略演示（缓存数据，点击按钮展开） ——
           GC_LIB = (data && data.case_library_summary) || [];
-          GC_DERIVED = data && data.derived_constraints;
+          GC_EDGE = data && data.edge_constraint;
           GC_CASE = b.case_id;
           GC_SIM = data && data.similarity_method;
           GC_FINAL = data && data.final_decision;
+          GC_QUERY = qs || null;
+          GC_METHOD = { kb: m || {}, wang: w || {} };
           renderGcCaseTable();
           renderGcFlow();
           renderGcFinal();
+          renderGcDemo();
         })
         .catch(function (e) {
           st.textContent = '请求失败：' + String(e);
@@ -4600,25 +5039,20 @@
     bindPointer();
     const params = new URLSearchParams(location.search);
     const selftest = params.get('selftest') === '1';
-    // 步骤 1 的待锁定参数：默认 15 节点、分层电网
-    WZ.n = 15; WZ.rogue = params.get('rogue') === '1'; WZ.seed = S.seed;
+    // 星型拓扑固定为 8 端点 → 8 路由器 → 1 安全中心，无需步骤 1 选图
+    WZ.n = 17; WZ.rogue = false; WZ.seed = S.seed;
     syncWzControls();
     const tip = params.get('tip');
-    // 先按待锁定参数建一张图垫底（向导遮罩盖着），确认后拓扑才锁定
-    rebuildTopology(WZ.n, WZ.seed, WZ.rogue);
+    // 直接建立星型拓扑（不再显示选图向导）
+    rebuildTopology(WZ.n, WZ.seed, false);
     fitView();
     evaluateSchedule();
     renderKB();
     if (tip) { const nd = S.nodes.find(x => x.id === tip); if (nd) selectNode(nd.id); }
     if (params.get('pause')) { S.paused = true; $('#playBtn').textContent = '继续'; }
-    if (selftest) {
-      // 自检直接走「下一步」同一条路径，避免断言读到遮罩状态
-      lockTopology(true);
-      // ?pause=1 时保持暂停，避免后台定时器在断言之间偷偷推进 tick
-      if (!S.paused) startTimer();
-    } else {
-      els.wizard.classList.remove('hide');
-    }
+    // 直接锁定拓扑并启动（星型拓扑无需选图步骤）
+    lockTopology(true);
+    if (!S.paused && !selftest) startTimer();
     setTimeout(() => { fitView(); renderWave(); }, 120);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
